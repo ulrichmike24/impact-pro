@@ -190,8 +190,8 @@ export const ProOverviewPage: React.FC = () => {
         type: 'success',
         text:
           lang === 'fr'
-            ? 'Demande transmise au Super Admin AlliancePro pour examen.'
-            : 'Request submitted to the AlliancePro Super Admin for review.',
+            ? 'Demande transmise au Super Admin Impact Connect pour examen.'
+            : 'Request submitted to the Impact Connect Super Admin for review.',
       });
       await loadData();
     } catch (err) {
@@ -327,8 +327,8 @@ export const ProOverviewPage: React.FC = () => {
             <div className="space-y-2">
               <p className="text-sm text-emerald-900 font-semibold">
                 {lang === 'fr'
-                  ? 'Votre profil dispose du badge vérifié AlliancePro.'
-                  : 'Your profile holds the AlliancePro verified badge.'}
+                  ? 'Votre profil dispose du badge vérifié Impact Connect.'
+                  : 'Your profile holds the Impact Connect verified badge.'}
               </p>
               <p className="text-xs text-slate-700">
                 {lang === 'fr'
@@ -340,8 +340,8 @@ export const ProOverviewPage: React.FC = () => {
             <div className="space-y-4">
               <p className="text-xs text-slate-700 leading-relaxed">
                 {lang === 'fr'
-                  ? 'La vérification est attribuée automatiquement dès que votre profil remplit les 6 critères ci-dessous (ou après validation par le Super Admin AlliancePro).'
-                  : 'Verification is granted automatically as soon as your profile meets all 6 criteria below (or upon review by the AlliancePro Super Admin).'}
+                  ? 'La vérification est attribuée automatiquement dès que votre profil remplit les 6 critères ci-dessous (ou après validation par le Super Admin Impact Connect).'
+                  : 'Verification is granted automatically as soon as your profile meets all 6 criteria below (or upon review by the Impact Connect Super Admin).'}
               </p>
 
               {evaluation && (

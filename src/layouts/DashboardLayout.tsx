@@ -112,9 +112,17 @@ export const DashboardLayout: React.FC<{
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-white/15">
-          <Link to="/" className="font-display font-bold text-lg text-white whitespace-nowrap">
-            {t.brand}
+        <div className="h-16 px-4 sm:px-5 flex items-center justify-between border-b border-white/15">
+          <Link
+            to="/"
+            className="inline-flex items-center bg-white rounded-lg px-2.5 py-1 shadow-xs whitespace-nowrap"
+            aria-label={t.brand}
+          >
+            <img
+              src="/assets/aistudio/Impact_Connect_Logo_1f9ddd30.png"
+              alt="Impact Connect"
+              className="h-9 w-auto object-contain"
+            />
           </Link>
           <button
             type="button"

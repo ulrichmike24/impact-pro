@@ -58,13 +58,13 @@ export const AboutPage: React.FC = () => {
       <div className="space-y-4 max-w-3xl">
         <h1 className="text-2xl sm:text-4xl font-display font-bold text-[#142B4A]">
           {lang === 'fr'
-            ? 'À propos d’AlliancePro'
-            : 'About AlliancePro'}
+            ? 'À propos d’Impact Connect'
+            : 'About Impact Connect'}
         </h1>
         <p className="text-base text-slate-800 leading-relaxed">
           {lang === 'fr'
-            ? 'AlliancePro est une plateforme de mise en relation professionnelle conçue pour valoriser les compétences vérifiées, soutenir l’entrepreneuriat et faciliter le recrutement éthique.'
-            : 'AlliancePro is a professional network and business directory built to showcase verified skills, empower entrepreneurs, and streamline transparent recruitment.'}
+            ? 'Impact Connect est une plateforme de mise en relation professionnelle conçue pour valoriser les compétences vérifiées, soutenir l’entrepreneuriat et faciliter le recrutement éthique.'
+            : 'Impact Connect is a professional network and business directory built to showcase verified skills, empower entrepreneurs, and streamline transparent recruitment.'}
         </p>
       </div>
 

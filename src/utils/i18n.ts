@@ -4,7 +4,7 @@ export const BOOTSTRAP_ADMIN_EMAIL = 'ngassaulrich17@gmail.com';
 
 export const translations = {
   fr: {
-    brand: 'AlliancePro',
+    brand: 'Impact Connect',
     nav: {
       home: 'Accueil',
       professionals: 'Professionnels',
@@ -22,7 +22,7 @@ export const translations = {
       signOut: 'Déconnexion',
     },
     hero: {
-      eyebrow: 'Plateforme internationale de réseau professionnel',
+      eyebrow: 'Plateforme de réseautage d’Impact Centre Chrétien Odza Borne 10',
       title: 'Connectez les talents, entrepreneurs et entreprises d’impact.',
       subtitle:
         'Créez une identité professionnelle vérifiée, publiez vos projets et services, recrutez des profils qualifiés et développez des collaborations durables au sein de l’écosystème et de la communauté.',
@@ -39,7 +39,7 @@ export const translations = {
       popularIndustries: 'Secteurs clés',
       latestJobs: 'Dernières offres d’emploi',
       featuredProjects: 'Portfolios & Réalisations',
-      howItWorksTitle: 'Comment fonctionne AlliancePro',
+      howItWorksTitle: 'Comment fonctionne Impact Connect',
       howSteps: [
         {
           step: '01',
@@ -59,7 +59,7 @@ export const translations = {
       ],
       ctaTitle: 'Prêt à structurer votre présence professionnelle ?',
       ctaDesc:
-        'Rejoignez des professionnels, fondateurs et recruteurs qui bâtissent des projets concrets sur AlliancePro.',
+        'Rejoignez des professionnels, fondateurs et recruteurs qui bâtissent des projets concrets sur Impact Connect.',
       ctaButton: 'Démarrer l’inscription',
       viewAll: 'Tout voir',
       emptyCatalogNote:
@@ -103,7 +103,7 @@ export const translations = {
     auth: {
       loginTitle: 'Connexion à votre espace',
       loginSubtitle: 'Accédez à vos profils, candidatures, entreprises et notifications.',
-      registerTitle: 'Créer votre compte AlliancePro',
+      registerTitle: 'Créer votre compte Impact Connect',
       registerSubtitle: 'Un seul compte sécurisé pour gérer l’ensemble de vos activités professionnelles.',
       googleBtn: 'Continuer avec Google',
       orEmail: 'Ou avec votre adresse e-mail',
@@ -247,7 +247,7 @@ export const translations = {
     },
   },
   en: {
-    brand: 'AlliancePro',
+    brand: 'Impact Connect',
     nav: {
       home: 'Home',
       professionals: 'Professionals',
@@ -265,7 +265,7 @@ export const translations = {
       signOut: 'Sign out',
     },
     hero: {
-      eyebrow: 'International Professional Network Platform',
+      eyebrow: 'Networking Platform of Impact Centre Chrétien Odza Borne 10',
       title: 'Connect verified talent, entrepreneurs, and purposeful organizations.',
       subtitle:
         'Build a verified professional identity, showcase projects and commercial services, recruit skilled specialists, and grow partnerships across industry and community networks.',
@@ -282,7 +282,7 @@ export const translations = {
       popularIndustries: 'Key Industries',
       latestJobs: 'Latest Job Opportunities',
       featuredProjects: 'Featured Portfolios',
-      howItWorksTitle: 'How AlliancePro Works',
+      howItWorksTitle: 'How Impact Connect Works',
       howSteps: [
         {
           step: '01',
@@ -302,7 +302,7 @@ export const translations = {
       ],
       ctaTitle: 'Ready to establish your professional presence?',
       ctaDesc:
-        'Join professionals, founders, and hiring teams building measurable outcomes on AlliancePro.',
+        'Join professionals, founders, and hiring teams building measurable outcomes on Impact Connect.',
       ctaButton: 'Start Onboarding',
       viewAll: 'View all',
       emptyCatalogNote:
@@ -346,7 +346,7 @@ export const translations = {
     auth: {
       loginTitle: 'Sign in to your workspace',
       loginSubtitle: 'Access your profiles, applications, companies, and notifications.',
-      registerTitle: 'Create your AlliancePro account',
+      registerTitle: 'Create your Impact Connect account',
       registerSubtitle: 'One secure account to manage all of your professional activities.',
       googleBtn: 'Continue with Google',
       orEmail: 'Or continue with email',

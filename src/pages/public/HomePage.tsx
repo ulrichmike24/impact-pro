@@ -180,7 +180,7 @@ export const HomePage: React.FC = () => {
                     ? 'Professionnels et entrepreneurs collaborant dans un espace moderne'
                     : 'Professionals and entrepreneurs collaborating in a sunlit modern workspace'
                 }
-                fallbackText="AlliancePro"
+                fallbackText="Impact Connect"
                 loading="eager"
                 className="w-full h-full object-cover animate-ken-burns transition-transform duration-700 ease-out group-hover:scale-[1.04]"
               />

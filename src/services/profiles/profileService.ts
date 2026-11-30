@@ -227,7 +227,7 @@ export async function autoVerifyProfile(params: {
     notificationId,
     recipientUid: profile.ownerUid,
     type: 'verification_approved',
-    title: 'Profil vérifié AlliancePro',
+    title: 'Profil vérifié Impact Connect',
     message: `Félicitations ! Votre profil ${profile.displayName} a satisfait toutes les conditions et obtenu le badge vérifié.`,
     read: false,
     link: `/profile/${profile.profileId}`,

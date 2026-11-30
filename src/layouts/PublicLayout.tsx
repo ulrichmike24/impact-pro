@@ -25,9 +25,14 @@ export const PublicLayout: React.FC = () => {
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <Link
             to="/"
-            className="text-lg font-display font-bold tracking-tight text-[#142B4A] whitespace-nowrap shrink-0"
+            className="inline-flex items-center whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
+            aria-label={t.brand}
           >
-            {t.brand}
+            <img
+              src="/assets/aistudio/Impact_Connect_Logo_1f9ddd30.png"
+              alt="Impact Connect"
+              className="h-10 sm:h-12 w-auto object-contain"
+            />
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-800">
@@ -178,7 +183,17 @@ export const PublicLayout: React.FC = () => {
       <footer className="bg-[#142B4A] text-slate-100 border-t border-slate-800 mt-16 sm:mt-20">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 sm:py-12 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8">
           <div className="space-y-3">
-            <div className="text-lg font-display font-bold text-white">{t.brand}</div>
+            <Link
+              to="/"
+              className="inline-flex items-center bg-white rounded-xl px-3.5 py-2 shadow-sm"
+              aria-label={t.brand}
+            >
+              <img
+                src="/assets/aistudio/Impact_Connect_Logo_1f9ddd30.png"
+                alt="Impact Connect"
+                className="h-11 w-auto object-contain"
+              />
+            </Link>
             <p className="text-sm text-slate-200 leading-relaxed">
               {lang === 'fr'
                 ? 'Réseau professionnel international dédié aux talents, entrepreneurs, entreprises et membres de communautés.'
@@ -261,7 +276,7 @@ export const PublicLayout: React.FC = () => {
         </div>
         <div className="border-t border-white/15">
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 flex items-center justify-between text-xs text-slate-200">
-            <span>© {new Date().getFullYear()} AlliancePro.</span>
+            <span>© {new Date().getFullYear()} Impact Connect.</span>
           </div>
         </div>
       </footer>

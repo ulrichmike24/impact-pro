@@ -82,12 +82,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if (!snap.exists()) {
               const nameParts = (user.displayName || '').trim().split(/\s+/);
               const firstName = (overrides?.firstName || nameParts[0] || 'Membre').slice(0, 80);
-              const lastName = (overrides?.lastName || nameParts.slice(1).join(' ') || 'AlliancePro').slice(0, 80);
+              const lastName = (overrides?.lastName || nameParts.slice(1).join(' ') || 'Impact Connect').slice(0, 80);
               tx.set(ref, {
                 uid: user.uid,
                 firstName,
                 lastName,
-                email: (user.email || 'user@alliancepro.local').slice(0, 160),
+                email: (user.email || 'user@impactconnect.local').slice(0, 160),
                 phone: (overrides?.phone || '').slice(0, 40),
                 preferredLanguage: overrides?.preferredLanguage || 'fr',
                 accountStatus: 'active',

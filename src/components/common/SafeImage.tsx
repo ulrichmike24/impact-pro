@@ -13,7 +13,7 @@ interface SafeImageProps {
 export const SafeImage: React.FC<SafeImageProps> = ({
   src,
   alt,
-  fallbackText = 'AlliancePro',
+  fallbackText = 'Impact Connect',
   className = '',
   variant = 'cover',
   loading = 'lazy',

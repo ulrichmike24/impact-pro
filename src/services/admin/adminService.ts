@@ -405,7 +405,7 @@ export async function adminSeedStarterCatalog(actorUid: string): Promise<void> {
       servicesTags: ['Maîtrise d’œuvre', 'Études structurelles'],
       isChurchMember: false,
       churchCommunity: '',
-      links: { website: 'https://alliancepro.example.com' },
+      links: { website: 'https://impactconnect.example.com' },
       visibility: 'public',
       contactVisibility: 'public',
       portfolioVisibility: 'public',
@@ -515,8 +515,8 @@ export async function adminSeedStarterCatalog(actorUid: string): Promise<void> {
       uid: CATALOG_SYSTEM_UID,
       role: 'OWNER',
       status: 'active',
-      displayName: 'Catalogue AlliancePro',
-      email: 'catalog@alliancepro.local',
+      displayName: 'Catalogue Impact Connect',
+      email: 'catalog@impactconnect.local',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -531,7 +531,7 @@ export async function adminSeedStarterCatalog(actorUid: string): Promise<void> {
       description:
         'Architecture et déploiement d’un tableau de bord financier temps réel traitant plus de 180 000 transactions quotidiennes avec traçabilité complète.',
       imageUrls: ['/src/assets/images/project_fintech_platform_1796039475348.jpg'],
-      externalUrl: 'https://alliancepro.example.com/projects/treasury',
+      externalUrl: 'https://impactconnect.example.com/projects/treasury',
       technologies: ['Java 21', 'TypeScript', 'Cloud Run', 'Firestore'],
       skillsUsed: ['Java', 'Cloud Architecture'],
       clientName: 'Banque Régionale de Développement',
@@ -551,7 +551,7 @@ export async function adminSeedStarterCatalog(actorUid: string): Promise<void> {
       description:
         'Conception bioclimatique et pilotage de chantier d’un ensemble de bureaux de 4 200 m² alimenté à 75 % par énergie photovoltaïque.',
       imageUrls: ['/src/assets/images/project_sustainable_hub_1796039476520.jpg'],
-      externalUrl: 'https://alliancepro.example.com/projects/campus',
+      externalUrl: 'https://impactconnect.example.com/projects/campus',
       technologies: ['BIM Revit', 'Solaire Hybride', 'Acier-Bois'],
       skillsUsed: ['BIM & Génie Civil', 'Ingénierie Solaire'],
       clientName: 'Parc Technologique du Littoral',

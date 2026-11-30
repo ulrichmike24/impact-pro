@@ -375,7 +375,7 @@ export const RegisterOnboardingPage: React.FC = () => {
     setBusy(true);
     try {
       const u = await signInWithGoogle();
-      setDisplayName(u.displayName || 'Membre AlliancePro');
+      setDisplayName(u.displayName || 'Membre Impact Connect');
       setStep(2);
     } catch (err) {
       const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
@@ -394,10 +394,10 @@ export const RegisterOnboardingPage: React.FC = () => {
     const isNewProfile = !activeProfileId;
     const pid = activeProfileId || generateId('prof');
 
-    const rawName = displayName.trim() || firebaseUser.displayName || 'Profil AlliancePro';
-    const safeName = rawName.length >= 2 ? rawName.slice(0, 120) : `${rawName} AlliancePro`.trim();
-    const rawHeadline = headline.trim() || profession.trim() || 'Professionnel AlliancePro';
-    const safeHeadline = rawHeadline.length >= 2 ? rawHeadline.slice(0, 180) : 'Professionnel AlliancePro';
+    const rawName = displayName.trim() || firebaseUser.displayName || 'Profil Impact Connect';
+    const safeName = rawName.length >= 2 ? rawName.slice(0, 120) : `${rawName} Impact Connect`.trim();
+    const rawHeadline = headline.trim() || profession.trim() || 'Professionnel Impact Connect';
+    const safeHeadline = rawHeadline.length >= 2 ? rawHeadline.slice(0, 180) : 'Professionnel Impact Connect';
     const safeCountry = country.trim().length >= 2 ? country.trim().slice(0, 80) : 'Cameroun';
     const safeCity = city.trim().length >= 2 ? city.trim().slice(0, 80) : 'Yaoundé';
     const trimmedPhoto = photoUrl.trim();

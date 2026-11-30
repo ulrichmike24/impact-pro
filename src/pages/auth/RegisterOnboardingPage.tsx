@@ -1,0 +1,1839 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Check, Plus, Trash2, Upload } from 'lucide-react';
+import { useAuth } from '../../contexts/AuthContext';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { registerStep1Schema } from '../../schemas/validation';
+import {
+  fetchMyProfiles,
+  saveProfile,
+  upsertProfileSkill,
+  upsertExperience,
+  upsertEducation,
+  upsertCertification,
+  savePortfolioProject,
+  uploadProfileAvatar,
+  uploadProjectImage,
+} from '../../services/profiles/profileService';
+import { saveCompany } from '../../services/companies/companyService';
+import type {
+  AvailabilityType,
+  EmploymentType,
+  LanguageCode,
+  ProfileLinks,
+  ProfileType,
+  SkillLevel,
+  VisibilityLevel,
+} from '../../types/domain';
+import { calculateProfileCompletion, generateId, slugify } from '../../utils/helpers';
+import { SafeImage } from '../../components/common/SafeImage';
+
+interface DraftSkill {
+  name: string;
+  category: string;
+  level: SkillLevel;
+  years: number;
+}
+
+interface DraftExp {
+  companyName: string;
+  jobTitle: string;
+  employmentType: string;
+  startDate: string;
+  endDate: string;
+  currentPosition: boolean;
+  responsibilities: string;
+  achievements: string;
+}
+
+interface DraftEdu {
+  institution: string;
+  degree: string;
+  fieldOfStudy: string;
+  startDate: string;
+  endDate: string;
+}
+
+interface DraftCert {
+  name: string;
+  issuer: string;
+  issueDate: string;
+  credentialUrl: string;
+}
+
+interface DraftProject {
+  title: string;
+  description: string;
+  imageUrl: string;
+  externalUrl: string;
+  technologies: string;
+  skillsUsed: string;
+  clientName: string;
+  contribution: string;
+  startDate: string;
+  endDate: string;
+}
+
+export const RegisterOnboardingPage: React.FC = () => {
+  const {
+    firebaseUser,
+    userAccount,
+    isEmailVerified,
+    signInWithGoogle,
+    signInWithEmail,
+    registerWithEmail,
+    sendVerificationEmail,
+    resetPassword,
+    updateOnboardingProgress,
+  } = useAuth();
+  const { lang, setLang, t } = useLanguage();
+  const navigate = useNavigate();
+
+  const [step, setStep] = useState<number>(1);
+  const [busy, setBusy] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingProjImg, setUploadingProjImg] = useState(false);
+  const [photoUploadError, setPhotoUploadError] = useState('');
+  const [projUploadError, setProjUploadError] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [emailInUseDetected, setEmailInUseDetected] = useState(false);
+  const [infoMsg, setInfoMsg] = useState('');
+  const [activeProfileId, setActiveProfileId] = useState<string>('');
+  const hydratedProfileUidRef = useRef<string | null>(null);
+  const hydratedAccountUidRef = useRef<string | null>(null);
+
+  // Step 1
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(false);
+
+  // Step 2
+  const [profileTypes, setProfileTypes] = useState<ProfileType[]>(['professional']);
+  const [isChurchMember, setIsChurchMember] = useState(false);
+  const [churchCommunity, setChurchCommunity] = useState('');
+  const [companyNameDraft, setCompanyNameDraft] = useState('');
+
+  // Step 3
+  const [displayName, setDisplayName] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
+  const [country, setCountry] = useState('Cameroun');
+  const [city, setCity] = useState('Yaoundé');
+  const [headline, setHeadline] = useState('');
+  const [biography, setBiography] = useState('');
+  const [preferredLanguage, setPreferredLanguage] = useState<LanguageCode>('fr');
+
+  // Step 4
+  const [profession, setProfession] = useState('');
+  const [industry, setIndustry] = useState('Ingénierie Logicielle & Cloud');
+  const [specialization, setSpecialization] = useState('');
+  const [experienceYears, setExperienceYears] = useState<number>(2);
+  const [educationLevel, setEducationLevel] = useState('Master');
+  const [employmentStatus, setEmploymentStatus] = useState('En recherche active');
+  const [availability, setAvailability] = useState<AvailabilityType>('immediate');
+  const [preferredEmploymentType, setPreferredEmploymentType] = useState<EmploymentType>('full_time');
+  const [languagesText, setLanguagesText] = useState('Français, Anglais');
+
+  // Step 5: Skills
+  const [skills, setSkills] = useState<DraftSkill[]>([]);
+  const [skillInput, setSkillInput] = useState<DraftSkill>({
+    name: '',
+    category: 'Ingénierie',
+    level: 'intermediate',
+    years: 2,
+  });
+
+  // Step 6: Experiences
+  const [experiences, setExperiences] = useState<DraftExp[]>([]);
+  const [expInput, setExpInput] = useState<DraftExp>({
+    companyName: '',
+    jobTitle: '',
+    employmentType: 'full_time',
+    startDate: '2023-01',
+    endDate: '',
+    currentPosition: true,
+    responsibilities: '',
+    achievements: '',
+  });
+
+  // Step 7: Education & Certifications
+  const [educations, setEducations] = useState<DraftEdu[]>([]);
+  const [eduInput, setEduInput] = useState<DraftEdu>({
+    institution: '',
+    degree: '',
+    fieldOfStudy: '',
+    startDate: '2018-09',
+    endDate: '2022-06',
+  });
+  const [certifications, setCertifications] = useState<DraftCert[]>([]);
+  const [certInput, setCertInput] = useState<DraftCert>({
+    name: '',
+    issuer: '',
+    issueDate: '2025-05',
+    credentialUrl: '',
+  });
+
+  // Step 8: Portfolio
+  const [projects, setProjects] = useState<DraftProject[]>([]);
+  const [projInput, setProjInput] = useState<DraftProject>({
+    title: '',
+    description: '',
+    imageUrl: '',
+    externalUrl: '',
+    technologies: '',
+    skillsUsed: '',
+    clientName: '',
+    contribution: '',
+    startDate: '',
+    endDate: '',
+  });
+
+  // Step 9: Links
+  const [links, setLinks] = useState<ProfileLinks>({});
+
+  // Step 10: Visibility
+  const [visibility, setVisibility] = useState<VisibilityLevel>('public');
+  const [contactVisibility, setContactVisibility] = useState<VisibilityLevel>('private');
+  const [portfolioVisibility, setPortfolioVisibility] = useState<VisibilityLevel>('public');
+  const [availabilityVisibility, setAvailabilityVisibility] = useState<VisibilityLevel>('public');
+  const [publicEmail, setPublicEmail] = useState('');
+  const [publicPhone, setPublicPhone] = useState('');
+  const [publishNow, setPublishNow] = useState(true);
+
+  // Hydrate account metadata once when userAccount arrives
+  useEffect(() => {
+    if (!firebaseUser) {
+      hydratedAccountUidRef.current = null;
+      return;
+    }
+    if (!isEmailVerified || !userAccount) return;
+    if (hydratedAccountUidRef.current === firebaseUser.uid) return;
+    hydratedAccountUidRef.current = firebaseUser.uid;
+
+    setFirstName(userAccount.firstName);
+    setLastName(userAccount.lastName);
+    setEmail(userAccount.email);
+    setDisplayName((prev) => prev || `${userAccount.firstName} ${userAccount.lastName}`.trim());
+    if (userAccount.profileTypes?.length) {
+      setProfileTypes(userAccount.profileTypes);
+    }
+    setStep((prev) => (prev <= 2 && userAccount.onboardingStep > 1 ? Math.min(10, userAccount.onboardingStep) : prev));
+  }, [firebaseUser, isEmailVerified, userAccount]);
+
+  // Resume saved profile draft once per signed-in & verified user so step updates don't overwrite active edits
+  useEffect(() => {
+    if (!firebaseUser) {
+      hydratedProfileUidRef.current = null;
+      return;
+    }
+    if (!isEmailVerified) {
+      return;
+    }
+    if (hydratedProfileUidRef.current === firebaseUser.uid) {
+      return;
+    }
+    hydratedProfileUidRef.current = firebaseUser.uid;
+
+    const resume = async () => {
+      if (firebaseUser.displayName) {
+        setDisplayName((prev) => prev || firebaseUser.displayName || '');
+      }
+      const existing = await fetchMyProfiles(firebaseUser.uid);
+      if (existing[0]) {
+        const p = existing[0];
+        setActiveProfileId(p.profileId);
+        setDisplayName(p.displayName);
+        setPhotoUrl(p.photoUrl || '');
+        setCountry(p.country);
+        setCity(p.city);
+        setHeadline(p.headline);
+        setBiography(p.biography || '');
+        setProfession(p.profession || '');
+        setIndustry(p.industry || '');
+        setSpecialization(p.specialization || '');
+        setExperienceYears(p.experienceYears ?? 2);
+        setEducationLevel(p.educationLevel || '');
+        setEmploymentStatus(p.employmentStatus || '');
+        if (p.availability) setAvailability(p.availability);
+        if (p.preferredEmploymentType) setPreferredEmploymentType(p.preferredEmploymentType);
+        if (p.languages?.length) setLanguagesText(p.languages.join(', '));
+        setIsChurchMember(Boolean(p.isChurchMember));
+        setChurchCommunity(p.churchCommunity || '');
+        if (p.links) setLinks(p.links);
+        setVisibility(p.visibility);
+        setContactVisibility(p.contactVisibility);
+        setPortfolioVisibility(p.portfolioVisibility);
+        setAvailabilityVisibility(p.availabilityVisibility);
+        setPublicEmail(p.publicEmail || '');
+        setPublicPhone(p.publicPhone || '');
+      }
+      setStep((prev) => (prev === 1 ? 2 : prev));
+    };
+    void resume();
+  }, [firebaseUser, isEmailVerified]);
+
+  const toggleProfileType = (type: ProfileType) => {
+    setProfileTypes((prev) => {
+      if (prev.includes(type)) {
+        return prev.length > 1 ? prev.filter((item) => item !== type) : prev;
+      }
+      return [...prev, type];
+    });
+    if (type === 'church_member') {
+      setIsChurchMember((prev) => !prev);
+    }
+  };
+
+  const handleStep1Submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setInfoMsg('');
+    setEmailInUseDetected(false);
+    const parsed = registerStep1Schema.safeParse({
+      firstName,
+      lastName,
+      email,
+      phone,
+      password,
+      confirmPassword,
+      termsAccepted,
+    });
+    if (!parsed.success) {
+      setErrorMsg(parsed.error.issues[0]?.message || 'Vérifiez vos informations.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await registerWithEmail({
+        firstName: parsed.data.firstName,
+        lastName: parsed.data.lastName,
+        email: parsed.data.email,
+        phone: parsed.data.phone,
+        password: parsed.data.password,
+        preferredLanguage: lang,
+        termsAccepted: true,
+      });
+      setDisplayName(`${parsed.data.firstName} ${parsed.data.lastName}`.trim());
+      navigate('/verify-email');
+    } catch (err) {
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      const msg = err instanceof Error ? err.message : 'Erreur d’inscription';
+      if (code === 'auth/email-already-in-use' || msg.includes('email-already-in-use')) {
+        // Attempt seamless sign-in if the user previously started registration with the same password
+        try {
+          const existingUser = await signInWithEmail(parsed.data.email, parsed.data.password);
+          setDisplayName(`${parsed.data.firstName} ${parsed.data.lastName}`.trim());
+          if (!existingUser.emailVerified) {
+            try {
+              await sendVerificationEmail();
+            } catch {
+              // ignore rate-limit on resend
+            }
+            navigate('/verify-email');
+          } else {
+            setStep(2);
+          }
+          return;
+        } catch {
+          setEmailInUseDetected(true);
+          setErrorMsg(t.auth.emailInUseDesc);
+        }
+      } else if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
+        setErrorMsg(t.auth.emailProviderHint);
+      } else if (code === 'auth/too-many-requests' || msg.includes('too-many-requests')) {
+        setErrorMsg(t.auth.tooManyRequests);
+      } else {
+        setErrorMsg(msg);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSendPasswordSetup = async () => {
+    if (!email.trim()) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      await resetPassword(email.trim());
+      setInfoMsg(t.auth.resetSent);
+      setEmailInUseDetected(false);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Reset failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGoogleOnboarding = async () => {
+    setErrorMsg('');
+    setInfoMsg('');
+    setEmailInUseDetected(false);
+    setBusy(true);
+    try {
+      const u = await signInWithGoogle();
+      setDisplayName(u.displayName || 'Membre AlliancePro');
+      setStep(2);
+    } catch (err) {
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'auth/popup-closed-by-user') {
+        setErrorMsg(t.auth.popupClosed);
+      } else {
+        setErrorMsg(err instanceof Error ? err.message : 'Google Sign-In error');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const persistProgressiveDraft = async (nextStep: number, complete = false) => {
+    if (!firebaseUser || !isEmailVerified) return;
+    const isNewProfile = !activeProfileId;
+    const pid = activeProfileId || generateId('prof');
+
+    const rawName = displayName.trim() || firebaseUser.displayName || 'Profil AlliancePro';
+    const safeName = rawName.length >= 2 ? rawName.slice(0, 120) : `${rawName} AlliancePro`.trim();
+    const rawHeadline = headline.trim() || profession.trim() || 'Professionnel AlliancePro';
+    const safeHeadline = rawHeadline.length >= 2 ? rawHeadline.slice(0, 180) : 'Professionnel AlliancePro';
+    const safeCountry = country.trim().length >= 2 ? country.trim().slice(0, 80) : 'Cameroun';
+    const safeCity = city.trim().length >= 2 ? city.trim().slice(0, 80) : 'Yaoundé';
+    const trimmedPhoto = photoUrl.trim();
+    const safePhotoUrl =
+      trimmedPhoto && /^https?:\/\//i.test(trimmedPhoto) && trimmedPhoto.length <= 500
+        ? trimmedPhoto
+        : '';
+
+    const completionScore = calculateProfileCompletion(
+      {
+        displayName: safeName,
+        headline: safeHeadline,
+        biography,
+        country: safeCountry,
+        city: safeCity,
+        profession,
+        industry,
+        availability,
+        preferredEmploymentType,
+        skillsList: skills.map((s) => s.name),
+      },
+      {
+        skills: skills.length,
+        experiences: experiences.length,
+        educations: educations.length,
+        projects: projects.length,
+      },
+    );
+
+    const finalVisibility = complete ? visibility : 'private';
+    const finalStatus = complete && publishNow && visibility === 'public' ? 'published' : 'draft';
+
+    await Promise.all([
+      saveProfile(
+        pid,
+        {
+          ownerUid: firebaseUser.uid,
+          slug: `${slugify(safeName) || 'profil'}-${pid.slice(-5)}`,
+          displayName: safeName,
+          photoUrl: safePhotoUrl,
+          headline: safeHeadline,
+          biography: biography.slice(0, 4000),
+          profileTypes,
+          country: safeCountry,
+          city: safeCity,
+          profession: profession.slice(0, 120),
+          industry: industry.slice(0, 120),
+          specialization: specialization.slice(0, 160),
+          experienceYears: Number(experienceYears) || 0,
+          educationLevel: educationLevel.slice(0, 80),
+          employmentStatus: employmentStatus.slice(0, 80),
+          availability,
+          preferredEmploymentType,
+          languages: languagesText
+            .split(',')
+            .map((l) => l.trim())
+            .filter(Boolean)
+            .slice(0, 15),
+          skillsList: skills.map((s) => s.name).slice(0, 40),
+          servicesTags: [],
+          isChurchMember: isChurchMember || profileTypes.includes('church_member'),
+          churchCommunity: churchCommunity.slice(0, 160),
+          links,
+          visibility: finalVisibility,
+          contactVisibility,
+          portfolioVisibility,
+          availabilityVisibility,
+          publicEmail: contactVisibility === 'public' ? publicEmail.slice(0, 160) : '',
+          publicPhone: contactVisibility === 'public' ? publicPhone.slice(0, 40) : '',
+          status: finalStatus,
+          completionScore,
+        },
+        isNewProfile,
+      ),
+      updateOnboardingProgress(nextStep, complete, profileTypes),
+    ]);
+    if (isNewProfile) setActiveProfileId(pid);
+    return pid;
+  };
+
+  const handleNextStep = async () => {
+    setErrorMsg('');
+    if (step === 3 && photoUrl.trim() && !/^https?:\/\//i.test(photoUrl.trim())) {
+      setErrorMsg(
+        lang === 'fr'
+          ? 'Le lien de la photo doit commencer par https:// ou http://.'
+          : 'The photo URL must start with https:// or http://.',
+      );
+      return;
+    }
+    setBusy(true);
+    try {
+      const next = Math.min(10, step + 1);
+      await persistProgressiveDraft(next, false);
+      setStep(next);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erreur de sauvegarde');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleFinish = async () => {
+    if (!firebaseUser || !isEmailVerified) return;
+    setBusy(true);
+    setErrorMsg('');
+    try {
+      const pid = await persistProgressiveDraft(10, true);
+      if (pid) {
+        const subWrites: Array<Promise<unknown>> = [
+          ...skills.map((sk) =>
+            upsertProfileSkill(
+              generateId('sk'),
+              {
+                profileId: pid,
+                ownerUid: firebaseUser.uid,
+                name: sk.name,
+                category: sk.category,
+                level: sk.level,
+                years: sk.years,
+                visibility: 'public',
+              },
+              true,
+            ),
+          ),
+          ...experiences.map((ex) =>
+            upsertExperience(
+              generateId('exp'),
+              {
+                profileId: pid,
+                ownerUid: firebaseUser.uid,
+                companyName: ex.companyName,
+                jobTitle: ex.jobTitle,
+                employmentType: ex.employmentType,
+                startDate: ex.startDate,
+                endDate: ex.currentPosition ? '' : ex.endDate,
+                currentPosition: ex.currentPosition,
+                responsibilities: ex.responsibilities,
+                achievements: ex.achievements,
+                visibility: 'public',
+              },
+              true,
+            ),
+          ),
+          ...educations.map((ed) =>
+            upsertEducation(
+              generateId('edu'),
+              {
+                profileId: pid,
+                ownerUid: firebaseUser.uid,
+                institution: ed.institution,
+                degree: ed.degree,
+                fieldOfStudy: ed.fieldOfStudy,
+                startDate: ed.startDate,
+                endDate: ed.endDate,
+                visibility: 'public',
+              },
+              true,
+            ),
+          ),
+          ...certifications.map((ct) =>
+            upsertCertification(
+              generateId('cert'),
+              {
+                profileId: pid,
+                ownerUid: firebaseUser.uid,
+                name: ct.name,
+                issuer: ct.issuer,
+                issueDate: ct.issueDate,
+                credentialUrl: ct.credentialUrl,
+                visibility: 'public',
+              },
+              true,
+            ),
+          ),
+          ...projects.map((pr) =>
+            savePortfolioProject(
+              generateId('proj'),
+              {
+                ownerUid: firebaseUser.uid,
+                profileId: pid,
+                title: pr.title,
+                description: pr.description,
+                imageUrls: pr.imageUrl ? [pr.imageUrl] : [],
+                externalUrl: pr.externalUrl,
+                technologies: pr.technologies
+                  .split(',')
+                  .map((x) => x.trim())
+                  .filter(Boolean),
+                skillsUsed: pr.skillsUsed
+                  .split(',')
+                  .map((x) => x.trim())
+                  .filter(Boolean),
+                clientName: pr.clientName,
+                contribution: pr.contribution,
+                startDate: pr.startDate,
+                endDate: pr.endDate,
+                visibility: portfolioVisibility,
+                status: publishNow ? 'published' : 'draft',
+              },
+              true,
+            ),
+          ),
+        ];
+
+        if (profileTypes.includes('company') && companyNameDraft.trim().length >= 2) {
+          const cid = generateId('comp');
+          subWrites.push(
+            saveCompany(
+              cid,
+              {
+                ownerUid: firebaseUser.uid,
+                name: companyNameDraft.trim(),
+                slug: `${slugify(companyNameDraft)}-${cid.slice(-4)}`,
+                industry: industry || 'Services',
+                country: country.trim().length >= 2 ? country.trim() : 'Cameroun',
+                city: city.trim().length >= 2 ? city.trim() : 'Yaoundé',
+                description: biography,
+                visibility,
+                status: publishNow ? 'published' : 'draft',
+              },
+              true,
+              displayName,
+              firebaseUser.email || '',
+            ),
+          );
+        }
+
+        await Promise.all(subWrites);
+      }
+      navigate('/dashboard');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la finalisation');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const formatUploadError = (err: unknown) => {
+    const msg = err instanceof Error ? err.message : '';
+    if (msg === 'STORAGE_UNAVAILABLE' || msg.includes('storage/') || msg.includes('network') || msg.includes('retry-limit')) {
+      return lang === 'fr'
+        ? 'Le téléversement direct nécessite Firebase Cloud Storage (plan Blaze dans la console Firebase). Vous pouvez coller un lien https:// ci-dessous ou continuer sans photo.'
+        : 'Direct file upload requires Firebase Cloud Storage (Blaze plan in Firebase Console). You can paste an https:// image URL below or continue without a photo.';
+    }
+    return msg || (lang === 'fr' ? 'Échec du téléversement.' : 'Upload failed.');
+  };
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !firebaseUser) return;
+    setPhotoUploadError('');
+    setUploadingPhoto(true);
+    try {
+      const url = await uploadProfileAvatar(firebaseUser.uid, file);
+      setPhotoUrl(url);
+    } catch (err) {
+      setPhotoUploadError(formatUploadError(err));
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleProjectImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !firebaseUser) return;
+    setProjUploadError('');
+    setUploadingProjImg(true);
+    try {
+      const url = await uploadProjectImage(firebaseUser.uid, 'draft_onboarding', file);
+      setProjInput((prev) => ({ ...prev, imageUrl: url }));
+    } catch (err) {
+      setProjUploadError(formatUploadError(err));
+    } finally {
+      setUploadingProjImg(false);
+    }
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-7 sm:py-10 space-y-5 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-display font-bold text-[#142B4A]">
+            {t.onboarding.title}
+          </h1>
+          <p className="text-sm text-slate-700 mt-1">{t.onboarding.resumeBanner}</p>
+        </div>
+        <div className="text-xs font-mono font-semibold text-slate-700 tabular-nums">
+          {t.onboarding.stepLabel} {step} {t.onboarding.of} 10
+        </div>
+      </div>
+
+      {/* Stepper Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 space-y-3">
+        <div className="sm:hidden space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#142B4A]">
+            <span>{step}. {t.onboarding.steps[step - 1]}</span>
+            <span className="tabular-nums text-slate-700">{step}/10</span>
+          </div>
+          <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-[#1D4ED8] transition-all duration-300"
+              style={{ width: `${(step / 10) * 100}%` }}
+            />
+          </div>
+        </div>
+        <div className="overflow-x-auto pb-0.5">
+          <div className="flex items-center justify-between gap-2 min-w-[680px]">
+            {t.onboarding.steps.map((label, idx) => {
+              const num = idx + 1;
+              const active = step === num;
+              const done = step > num;
+              return (
+                <button
+                  key={label}
+                  type="button"
+                  disabled={!isEmailVerified && num > 1}
+                  onClick={() => isEmailVerified && setStep(num)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#142B4A] text-white'
+                      : done
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'text-slate-700 hover:bg-slate-100 disabled:opacity-50'
+                  }`}
+                >
+                  <span className="tabular-nums">
+                    {done ? <Check className="w-3.5 h-3.5" /> : `${num}.`}
+                  </span>
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {infoMsg && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs font-medium text-emerald-900">
+          {infoMsg}
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-xs font-medium text-red-800 space-y-3">
+          <div>{errorMsg}</div>
+          {emailInUseDetected && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleGoogleOnboarding}
+                disabled={busy}
+                className="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 text-[#142B4A] rounded-lg hover:bg-slate-50"
+              >
+                {t.auth.googleBtn}
+              </button>
+              <button
+                type="button"
+                onClick={handleSendPasswordSetup}
+                disabled={busy}
+                className="px-3 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d66]"
+              >
+                {t.auth.sendSetupLink}
+              </button>
+              <Link
+                to="/login"
+                className="px-3 py-2 text-xs font-semibold text-[#1D4ED8] hover:underline"
+              >
+                {t.nav.login}
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-6">
+        {/* STEP 1: Account Creation */}
+        {step === 1 && (
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+                {t.auth.registerTitle}
+              </h2>
+              <p className="text-sm text-slate-700 mt-1">{t.auth.registerSubtitle}</p>
+            </div>
+
+            {firebaseUser && isEmailVerified ? (
+              <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span className="text-sm font-medium text-emerald-900 break-all">
+                  {lang === 'fr' ? 'Compte connecté :' : 'Signed in as:'} {firebaseUser.email}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="w-full sm:w-auto px-4 py-2.5 text-xs font-semibold bg-[#142B4A] text-white rounded-lg"
+                >
+                  {t.onboarding.saveContinue}
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleGoogleOnboarding}
+                  disabled={busy}
+                  className="w-full py-2.5 px-4 text-sm font-semibold border border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-[#0F172A] min-h-[44px]"
+                >
+                  {t.auth.googleBtn}
+                </button>
+
+                <div className="relative flex items-center justify-center">
+                  <div className="border-t border-slate-200 w-full" />
+                  <span className="bg-white px-3 text-xs font-medium text-slate-600 whitespace-nowrap">
+                    {t.auth.orEmail}
+                  </span>
+                  <div className="border-t border-slate-200 w-full" />
+                </div>
+
+                <form onSubmit={handleStep1Submit} className="space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        {t.auth.firstName}
+                      </label>
+                      <input
+                        type="text"
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        {t.auth.lastName}
+                      </label>
+                      <input
+                        type="text"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        {t.auth.email}
+                      </label>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        {t.auth.phone}
+                      </label>
+                      <input
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => setPhone(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        {t.auth.password}
+                      </label>
+                      <input
+                        type="password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        required
+                        minLength={8}
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-800 mb-1">
+                        {t.auth.confirmPassword}
+                      </label>
+                      <input
+                        type="password"
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                        required
+                        minLength={8}
+                      />
+                    </div>
+                  </div>
+
+                  <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={termsAccepted}
+                      onChange={(e) => setTermsAccepted(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-slate-300 shrink-0"
+                    />
+                    <span>{t.auth.terms}</span>
+                  </label>
+
+                  <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                    <Link to="/login" className="text-xs font-semibold text-[#1D4ED8] hover:underline text-center sm:text-left">
+                      {t.auth.hasAccount} {t.nav.login}
+                    </Link>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] disabled:opacity-60 min-h-[44px]"
+                    >
+                      {t.auth.createAccountBtn}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* STEP 2: Profile Types */}
+        {step === 2 && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {lang === 'fr'
+                ? 'Sélectionnez vos types d’activité (choix multiples)'
+                : 'Select your profile activities (multi-select)'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {(['professional', 'entrepreneur', 'company', 'church_member'] as ProfileType[]).map(
+                (pt) => {
+                  const selected = profileTypes.includes(pt);
+                  return (
+                    <button
+                      key={pt}
+                      type="button"
+                      onClick={() => toggleProfileType(pt)}
+                      className={`text-left p-4 rounded-xl border transition-colors ${
+                        selected
+                          ? 'border-[#2563EB] bg-[#2563EB]/5'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="font-semibold text-sm text-[#142B4A]">
+                        {t.profileTypes[pt]}
+                      </div>
+                    </button>
+                  );
+                },
+              )}
+            </div>
+
+            {profileTypes.includes('company') && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Nom de votre entreprise / organisation' : 'Company / Organization name'}
+                </label>
+                <input
+                  type="text"
+                  value={companyNameDraft}
+                  onChange={(e) => setCompanyNameDraft(e.target.value)}
+                  placeholder="Ex. HorizonTech SARL"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+            )}
+
+            {(isChurchMember || profileTypes.includes('church_member')) && (
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr'
+                    ? 'Communauté / Église (optionnel)'
+                    : 'Church / Community affiliation (optional)'}
+                </label>
+                <input
+                  type="text"
+                  value={churchCommunity}
+                  onChange={(e) => setChurchCommunity(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* STEP 3: Personal Identity */}
+        {step === 3 && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {lang === 'fr' ? 'Informations personnelles' : 'Personal Information'}
+            </h2>
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <SafeImage
+                  src={photoUrl}
+                  alt={displayName || 'Avatar'}
+                  fallbackText={displayName || 'AP'}
+                  variant="avatar"
+                  className="w-16 h-16 rounded-xl object-cover shrink-0 border border-slate-300"
+                />
+                <div className="w-full sm:flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold border border-slate-300 rounded-lg transition-colors min-h-[40px] ${
+                        uploadingPhoto
+                          ? 'bg-slate-100 text-slate-600 cursor-wait'
+                          : 'cursor-pointer hover:bg-slate-50 text-slate-800'
+                      }`}
+                    >
+                      <Upload className="w-4 h-4" />
+                      <span>
+                        {uploadingPhoto
+                          ? lang === 'fr'
+                            ? 'Importation…'
+                            : 'Uploading…'
+                          : lang === 'fr'
+                          ? 'Importer une photo'
+                          : 'Upload photo'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={uploadingPhoto}
+                        onChange={handleAvatarUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setPhotoUrl('')}
+                        className="px-2.5 py-2 text-xs font-semibold text-slate-700 hover:text-red-700"
+                      >
+                        {lang === 'fr' ? 'Retirer' : 'Remove'}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="url"
+                    maxLength={500}
+                    value={photoUrl}
+                    onChange={(e) => {
+                      setPhotoUrl(e.target.value);
+                      if (photoUploadError) setPhotoUploadError('');
+                    }}
+                    placeholder={
+                      lang === 'fr'
+                        ? 'Ou collez un lien image https://… (optionnel)'
+                        : 'Or paste an https:// image URL (optional)'
+                    }
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              {photoUploadError && (
+                <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-xs font-medium text-amber-900">
+                  {photoUploadError}
+                </div>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Nom affiché' : 'Display name'}
+                </label>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Langue préférée' : 'Preferred language'}
+                </label>
+                <select
+                  value={preferredLanguage}
+                  onChange={(e) => {
+                    const v = e.target.value as LanguageCode;
+                    setPreferredLanguage(v);
+                    setLang(v);
+                  }}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="fr">Français</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.directories.country}
+                </label>
+                <input
+                  type="text"
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.directories.city}
+                </label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {lang === 'fr' ? 'Titre professionnel' : 'Professional headline'}
+              </label>
+              <input
+                type="text"
+                value={headline}
+                onChange={(e) => setHeadline(e.target.value)}
+                placeholder="Ex. Développeur Full-Stack Java / React"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {lang === 'fr' ? 'Biographie' : 'Biography'}
+              </label>
+              <textarea
+                rows={4}
+                value={biography}
+                onChange={(e) => setBiography(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* STEP 4: Professional Information */}
+        {step === 4 && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {lang === 'fr' ? 'Informations professionnelles' : 'Career Information'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Profession' : 'Profession'}
+                </label>
+                <input
+                  type="text"
+                  value={profession}
+                  onChange={(e) => setProfession(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.directories.industry}
+                </label>
+                <input
+                  type="text"
+                  value={industry}
+                  onChange={(e) => setIndustry(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Spécialisation' : 'Specialization'}
+                </label>
+                <input
+                  type="text"
+                  value={specialization}
+                  onChange={(e) => setSpecialization(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.directories.minExperience}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={60}
+                  value={experienceYears}
+                  onChange={(e) => setExperienceYears(Number(e.target.value))}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.directories.education}
+                </label>
+                <input
+                  type="text"
+                  value={educationLevel}
+                  onChange={(e) => setEducationLevel(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Statut actuel' : 'Employment status'}
+                </label>
+                <input
+                  type="text"
+                  value={employmentStatus}
+                  onChange={(e) => setEmploymentStatus(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.directories.availability}
+                </label>
+                <select
+                  value={availability}
+                  onChange={(e) => setAvailability(e.target.value as AvailabilityType)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="immediate">{t.status.immediate}</option>
+                  <option value="within_1_month">{t.status.within_1_month}</option>
+                  <option value="within_3_months">{t.status.within_3_months}</option>
+                  <option value="open_to_offers">{t.status.open_to_offers}</option>
+                  <option value="not_available">{t.status.not_available}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {t.directories.employmentType}
+                </label>
+                <select
+                  value={preferredEmploymentType}
+                  onChange={(e) => setPreferredEmploymentType(e.target.value as EmploymentType)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="full_time">{t.status.full_time}</option>
+                  <option value="part_time">{t.status.part_time}</option>
+                  <option value="freelance">{t.status.freelance}</option>
+                  <option value="contract">{t.status.contract}</option>
+                  <option value="internship">{t.status.internship}</option>
+                  <option value="partnership">{t.status.partnership}</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                {lang === 'fr' ? 'Langues parlées (séparées par virgule)' : 'Languages (comma-separated)'}
+              </label>
+              <input
+                type="text"
+                value={languagesText}
+                onChange={(e) => setLanguagesText(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* STEP 5: Skills */}
+        {step === 5 && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {t.dashboard.skills}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <input
+                type="text"
+                placeholder={lang === 'fr' ? 'Compétence (ex. Java)' : 'Skill name'}
+                value={skillInput.name}
+                onChange={(e) => setSkillInput((p) => ({ ...p, name: e.target.value }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder={lang === 'fr' ? 'Catégorie' : 'Category'}
+                value={skillInput.category}
+                onChange={(e) => setSkillInput((p) => ({ ...p, category: e.target.value }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+              <select
+                value={skillInput.level}
+                onChange={(e) => setSkillInput((p) => ({ ...p, level: e.target.value as SkillLevel }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="beginner">{t.status.beginner}</option>
+                <option value="intermediate">{t.status.intermediate}</option>
+                <option value="advanced">{t.status.advanced}</option>
+                <option value="expert">{t.status.expert}</option>
+              </select>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={skillInput.years}
+                  onChange={(e) => setSkillInput((p) => ({ ...p, years: Number(e.target.value) }))}
+                  className="w-20 px-2 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!skillInput.name.trim()) return;
+                    setSkills((prev) => [...prev, { ...skillInput, name: skillInput.name.trim() }]);
+                    setSkillInput((p) => ({ ...p, name: '' }));
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg"
+                >
+                  <Plus className="w-4 h-4" />
+                  {t.common.add}
+                </button>
+              </div>
+            </div>
+
+            {skills.length > 0 && (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                {skills.map((sk, idx) => (
+                  <div key={`${sk.name}-${idx}`} className="px-4 py-2.5 flex items-center justify-between gap-2 text-sm text-[#0F172A]">
+                    <span>
+                      <strong>{sk.name}</strong> · {sk.category} · {t.status[sk.level]} · {sk.years} ans
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSkills((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-slate-600 hover:text-red-700 p-1 shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* STEP 6: Experiences */}
+        {step === 6 && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {t.dashboard.experience}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                placeholder={lang === 'fr' ? 'Entreprise' : 'Company name'}
+                value={expInput.companyName}
+                onChange={(e) => setExpInput((p) => ({ ...p, companyName: e.target.value }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder={lang === 'fr' ? 'Poste occupé' : 'Job title'}
+                value={expInput.jobTitle}
+                onChange={(e) => setExpInput((p) => ({ ...p, jobTitle: e.target.value }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder="YYYY-MM"
+                value={expInput.startDate}
+                onChange={(e) => setExpInput((p) => ({ ...p, startDate: e.target.value }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+              <div className="flex items-center gap-3">
+                <input
+                  type="text"
+                  placeholder="YYYY-MM"
+                  disabled={expInput.currentPosition}
+                  value={expInput.endDate}
+                  onChange={(e) => setExpInput((p) => ({ ...p, endDate: e.target.value }))}
+                  className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg disabled:bg-slate-50"
+                />
+                <label className="text-xs flex items-center gap-1.5 whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={expInput.currentPosition}
+                    onChange={(e) => setExpInput((p) => ({ ...p, currentPosition: e.target.checked }))}
+                  />
+                  <span>{lang === 'fr' ? 'Poste actuel' : 'Current'}</span>
+                </label>
+              </div>
+            </div>
+            <textarea
+              rows={2}
+              placeholder={lang === 'fr' ? 'Responsabilités et réalisations…' : 'Responsibilities & achievements…'}
+              value={expInput.responsibilities}
+              onChange={(e) => setExpInput((p) => ({ ...p, responsibilities: e.target.value }))}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!expInput.companyName.trim() || !expInput.jobTitle.trim()) return;
+                setExperiences((prev) => [...prev, expInput]);
+                setExpInput({
+                  companyName: '',
+                  jobTitle: '',
+                  employmentType: 'full_time',
+                  startDate: '2024-01',
+                  endDate: '',
+                  currentPosition: false,
+                  responsibilities: '',
+                  achievements: '',
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg"
+            >
+              <Plus className="w-4 h-4" />
+              {lang === 'fr' ? 'Ajouter cette expérience' : 'Add experience'}
+            </button>
+
+            {experiences.length > 0 && (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                {experiences.map((ex, idx) => (
+                  <div key={idx} className="px-4 py-3 flex items-center justify-between text-sm">
+                    <div>
+                      <strong>{ex.jobTitle}</strong> · {ex.companyName} ({ex.startDate} –{' '}
+                      {ex.currentPosition ? 'Présent' : ex.endDate})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setExperiences((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-slate-400 hover:text-red-600"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* STEP 7: Education & Certifications */}
+        {step === 7 && (
+          <div className="space-y-6">
+            <div className="space-y-3">
+              <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+                {t.dashboard.education}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder={lang === 'fr' ? 'Établissement / Université' : 'Institution'}
+                  value={eduInput.institution}
+                  onChange={(e) => setEduInput((p) => ({ ...p, institution: e.target.value }))}
+                  className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="text"
+                  placeholder={lang === 'fr' ? 'Diplôme' : 'Degree'}
+                  value={eduInput.degree}
+                  onChange={(e) => setEduInput((p) => ({ ...p, degree: e.target.value }))}
+                  className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!eduInput.institution.trim() || !eduInput.degree.trim()) return;
+                  setEducations((prev) => [...prev, eduInput]);
+                  setEduInput((p) => ({ ...p, institution: '', degree: '' }));
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-[#142B4A] text-white rounded-lg"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {lang === 'fr' ? 'Ajouter formation' : 'Add education'}
+              </button>
+              {educations.map((ed, idx) => (
+                <div key={idx} className="text-xs text-slate-700 flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg">
+                  <span>
+                    {ed.degree} — {ed.institution}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEducations((prev) => prev.filter((_, i) => i !== idx))}
+                    className="text-slate-400 hover:text-red-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <h3 className="text-sm font-display font-semibold text-[#142B4A]">
+                {lang === 'fr' ? 'Certifications' : 'Certifications'}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  placeholder={lang === 'fr' ? 'Nom de la certification' : 'Certification name'}
+                  value={certInput.name}
+                  onChange={(e) => setCertInput((p) => ({ ...p, name: e.target.value }))}
+                  className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+                <input
+                  type="text"
+                  placeholder={lang === 'fr' ? 'Organisme émetteur' : 'Issuer'}
+                  value={certInput.issuer}
+                  onChange={(e) => setCertInput((p) => ({ ...p, issuer: e.target.value }))}
+                  className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!certInput.name.trim() || !certInput.issuer.trim()) return;
+                  setCertifications((prev) => [...prev, certInput]);
+                  setCertInput((p) => ({ ...p, name: '', issuer: '' }));
+                }}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold bg-slate-800 text-white rounded-lg"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {lang === 'fr' ? 'Ajouter certification' : 'Add certification'}
+              </button>
+              {certifications.map((c, idx) => (
+                <div key={idx} className="text-xs text-slate-700 flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg">
+                  <span>
+                    {c.name} · {c.issuer}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCertifications((prev) => prev.filter((_, i) => i !== idx))}
+                    className="text-slate-400 hover:text-red-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 8: Portfolio */}
+        {step === 8 && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {t.dashboard.portfolio}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                placeholder={lang === 'fr' ? 'Titre du projet' : 'Project title'}
+                value={projInput.title}
+                onChange={(e) => setProjInput((p) => ({ ...p, title: e.target.value }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+              <input
+                type="text"
+                placeholder={lang === 'fr' ? 'Technologies (virgule)' : 'Technologies (comma-separated)'}
+                value={projInput.technologies}
+                onChange={(e) => setProjInput((p) => ({ ...p, technologies: e.target.value }))}
+                className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+              />
+            </div>
+            <textarea
+              rows={3}
+              placeholder={lang === 'fr' ? 'Description du projet (min 10 caractères)…' : 'Project description…'}
+              value={projInput.description}
+              onChange={(e) => setProjInput((p) => ({ ...p, description: e.target.value }))}
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+                <label
+                  className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-semibold border border-slate-300 rounded-lg transition-colors min-h-[40px] ${
+                    uploadingProjImg
+                      ? 'bg-slate-100 text-slate-600 cursor-wait'
+                      : 'cursor-pointer hover:bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {uploadingProjImg
+                      ? lang === 'fr'
+                        ? 'Importation…'
+                        : 'Uploading…'
+                      : projInput.imageUrl
+                      ? lang === 'fr'
+                        ? 'Image prête'
+                        : 'Image ready'
+                      : lang === 'fr'
+                      ? 'Image du projet'
+                      : 'Project image'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingProjImg}
+                    onChange={handleProjectImageUpload}
+                    className="hidden"
+                  />
+                </label>
+                <input
+                  type="url"
+                  maxLength={500}
+                  value={projInput.imageUrl}
+                  onChange={(e) => {
+                    setProjInput((p) => ({ ...p, imageUrl: e.target.value }));
+                    if (projUploadError) setProjUploadError('');
+                  }}
+                  placeholder={
+                    lang === 'fr'
+                      ? 'Ou lien image https://… (optionnel)'
+                      : 'Or https:// image URL (optional)'
+                  }
+                  className="w-full sm:flex-1 sm:min-w-[200px] px-3 py-2 text-xs border border-slate-300 rounded-lg"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (projInput.title.trim().length < 2 || projInput.description.trim().length < 10) return;
+                    setProjects((prev) => [...prev, projInput]);
+                    setProjInput({
+                      title: '',
+                      description: '',
+                      imageUrl: '',
+                      externalUrl: '',
+                      technologies: '',
+                      skillsUsed: '',
+                      clientName: '',
+                      contribution: '',
+                      startDate: '',
+                      endDate: '',
+                    });
+                  }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1 px-4 py-2.5 text-xs font-semibold bg-[#142B4A] text-white rounded-lg min-h-[40px]"
+                >
+                  <Plus className="w-4 h-4" />
+                  {lang === 'fr' ? 'Ajouter au portfolio' : 'Add project'}
+                </button>
+              </div>
+              {projUploadError && (
+                <div className="bg-amber-50 border border-amber-300 rounded-lg px-3 py-2 text-xs font-medium text-amber-900">
+                  {projUploadError}
+                </div>
+              )}
+            </div>
+            {projects.map((pr, idx) => (
+              <div key={idx} className="text-xs font-medium text-slate-800 flex items-center justify-between bg-slate-50 px-3 py-2 rounded-lg">
+                <span>{pr.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setProjects((prev) => prev.filter((_, i) => i !== idx))}
+                  className="text-slate-600 hover:text-red-700 p-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* STEP 9: Professional Links */}
+        {step === 9 && (
+          <div className="space-y-4">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {lang === 'fr' ? 'Liens professionnels' : 'Professional Links'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {(['website', 'linkedin', 'github', 'facebook', 'instagram', 'other'] as const).map(
+                (field) => (
+                  <div key={field}>
+                    <label className="block text-xs font-medium text-slate-700 mb-1 capitalize">
+                      {field}
+                    </label>
+                    <input
+                      type="url"
+                      value={links[field] || ''}
+                      onChange={(e) => setLinks((p) => ({ ...p, [field]: e.target.value }))}
+                      placeholder="https://…"
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                ),
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* STEP 10: Visibility & Completion */}
+        {step === 10 && (
+          <div className="space-y-5">
+            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+              {lang === 'fr' ? 'Paramètres de visibilité & publication' : 'Visibility & Publication'}
+            </h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Visibilité du profil' : 'Profile visibility'}
+                </label>
+                <select
+                  value={visibility}
+                  onChange={(e) => setVisibility(e.target.value as VisibilityLevel)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="public">{t.common.public}</option>
+                  <option value="private">{t.common.private}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Visibilité des coordonnées' : 'Contact visibility'}
+                </label>
+                <select
+                  value={contactVisibility}
+                  onChange={(e) => setContactVisibility(e.target.value as VisibilityLevel)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="private">{t.common.private}</option>
+                  <option value="public">{t.common.public}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Visibilité du portfolio' : 'Portfolio visibility'}
+                </label>
+                <select
+                  value={portfolioVisibility}
+                  onChange={(e) => setPortfolioVisibility(e.target.value as VisibilityLevel)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="public">{t.common.public}</option>
+                  <option value="private">{t.common.private}</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  {lang === 'fr' ? 'Visibilité de disponibilité' : 'Availability visibility'}
+                </label>
+                <select
+                  value={availabilityVisibility}
+                  onChange={(e) => setAvailabilityVisibility(e.target.value as VisibilityLevel)}
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                >
+                  <option value="public">{t.common.public}</option>
+                  <option value="private">{t.common.private}</option>
+                </select>
+              </div>
+            </div>
+
+            {contactVisibility === 'public' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {lang === 'fr' ? 'E-mail professionnel public' : 'Public contact email'}
+                  </label>
+                  <input
+                    type="email"
+                    value={publicEmail}
+                    onChange={(e) => setPublicEmail(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    {lang === 'fr' ? 'Téléphone professionnel public' : 'Public contact phone'}
+                  </label>
+                  <input
+                    type="tel"
+                    value={publicPhone}
+                    onChange={(e) => setPublicPhone(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                  />
+                </div>
+              </div>
+            )}
+
+            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={publishNow}
+                onChange={(e) => setPublishNow(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>
+                {lang === 'fr'
+                  ? 'Publier mon profil dans le répertoire public dès maintenant (si visibilité publique)'
+                  : 'Publish my profile to the public directory now (when visibility is public)'}
+              </span>
+            </label>
+          </div>
+        )}
+
+        {/* Step Navigation */}
+        {step > 1 && (
+          <div className="pt-6 border-t border-slate-200 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setStep((s) => Math.max(2, s - 1))}
+              className="w-full sm:w-auto px-4 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 min-h-[44px]"
+            >
+              {t.onboarding.previous}
+            </button>
+            {step < 10 ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleNextStep}
+                className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg disabled:opacity-60 transition-colors min-h-[44px]"
+              >
+                {busy
+                  ? lang === 'fr'
+                    ? 'Enregistrement…'
+                    : 'Saving…'
+                  : t.onboarding.saveContinue}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleFinish}
+                className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold bg-[#2563EB] hover:bg-[#1d4ed8] text-white rounded-lg disabled:opacity-60 transition-colors min-h-[44px]"
+              >
+                {busy ? (lang === 'fr' ? 'Finalisation…' : 'Finishing…') : t.onboarding.finish}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

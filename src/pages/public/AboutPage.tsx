@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldCheck, Users, Building2, Globe } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { SafeImage } from '../../components/common/SafeImage';
 
 export const AboutPage: React.FC = () => {
   const { lang, t } = useLanguage();
@@ -66,6 +67,35 @@ export const AboutPage: React.FC = () => {
             ? 'Impact Connect est une plateforme de mise en relation professionnelle conçue pour valoriser les compétences vérifiées, soutenir l’entrepreneuriat et faciliter le recrutement éthique.'
             : 'Impact Connect is a professional network and business directory built to showcase verified skills, empower entrepreneurs, and streamline transparent recruitment.'}
         </p>
+      </div>
+
+      <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 aspect-16/9 max-h-[420px]">
+        <SafeImage
+          src="/src/assets/images/about_global_network_1796130347322.jpg"
+          alt={
+            lang === 'fr'
+              ? 'Sommet international réunissant ingénieurs, dirigeants et innovations robotiques'
+              : 'International technology summit bringing together engineers, leaders, and robotics showcases'
+          }
+          fallbackText="Impact Connect"
+          className="w-full h-full object-cover"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0F1E36]/75 via-[#0F1E36]/15 to-transparent"
+        />
+        <div className="absolute bottom-0 inset-x-0 p-5 sm:p-7">
+          <p className="text-xs font-medium text-[#FCD34D]">
+            {lang === 'fr'
+              ? 'Réseau International · Innovation · Communautés'
+              : 'International Network · Innovation · Communities'}
+          </p>
+          <p className="text-base sm:text-lg font-display font-semibold text-white mt-0.5 max-w-2xl">
+            {lang === 'fr'
+              ? 'Relier les talents d’ingénierie, les entrepreneurs et les organisations à fort impact.'
+              : 'Connecting engineering talent, entrepreneurs, and high-impact organizations worldwide.'}
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">

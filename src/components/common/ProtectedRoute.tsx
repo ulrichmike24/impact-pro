@@ -78,12 +78,12 @@ export const ProtectedRoute: React.FC<{
             </div>
             <div>
               <h2 className="text-lg font-display font-bold text-[#142B4A]">
-                {lang === 'fr' ? 'Liaison Google requise pour Cloud Firestore' : 'Google Link Required for Cloud Firestore'}
+                {lang === 'fr' ? 'Connexion Google requise' : 'Google Sign-In Required'}
               </h2>
               <p className="text-xs sm:text-sm text-slate-700 mt-1">
                 {lang === 'fr'
-                  ? `Votre session JWT + 2FA (${jwtUser.email}) est active. Cliquez ci-dessous pour lier votre session Google et accéder aux données protégées.`
-                  : `Your JWT + 2FA session (${jwtUser.email}) is active. Click below to link your Google session and unlock protected data.`}
+                  ? `Votre compte (${jwtUser.email}) est vérifié. Cliquez ci-dessous pour continuer avec Google et accéder à votre espace.`
+                  : `Your account (${jwtUser.email}) is verified. Click below to continue with Google and access your workspace.`}
               </p>
             </div>
           </div>

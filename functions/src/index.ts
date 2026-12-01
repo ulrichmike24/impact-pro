@@ -38,20 +38,27 @@ app.use(
 app.use(express.json({ limit: '1mb' }));
 app.use(rateLimit(90, 60_000));
 
-app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'alliancepro-functions-v2' });
+const apiRouter = express.Router();
+
+apiRouter.get('/health', (_req, res) => {
+  res.json({ status: 'ok', service: 'impact-connect-functions' });
 });
 
-app.use('/auth', authRouter);
-app.use('/profiles', profilesRouter);
-app.use('/companies', companiesRouter);
-app.use('/projects', projectsRouter);
-app.use('/services', servicesRouter);
-app.use('/search', searchRouter);
-app.use('/jobs', jobsRouter);
-app.use('/applications', applicationsRouter);
-app.use('/admin', adminRouter);
-app.use('/notifications', notificationsRouter);
+apiRouter.use('/auth', authRouter);
+apiRouter.use('/profiles', profilesRouter);
+apiRouter.use('/companies', companiesRouter);
+apiRouter.use('/projects', projectsRouter);
+apiRouter.use('/services', servicesRouter);
+apiRouter.use('/search', searchRouter);
+apiRouter.use('/jobs', jobsRouter);
+apiRouter.use('/applications', applicationsRouter);
+apiRouter.use('/admin', adminRouter);
+apiRouter.use('/notifications', notificationsRouter);
+
+app.use('/api/platform', apiRouter);
+app.use('/', apiRouter);
+
+export default app;
 
 export const api = onRequest(
   {

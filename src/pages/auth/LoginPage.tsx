@@ -287,7 +287,7 @@ export const LoginPage: React.FC = () => {
             <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1">
               <div className="font-semibold flex items-center gap-1.5">
                 <Smartphone className="w-4 h-4 text-[#1D4ED8]" />
-                {lang === 'fr' ? 'Vérification 2FA (JWT) requise' : '2FA (JWT) Verification Required'}
+                {lang === 'fr' ? 'Vérification en deux étapes (2FA)' : 'Two-Step Verification (2FA)'}
               </div>
               <p>
                 {lang === 'fr'
@@ -343,8 +343,8 @@ export const LoginPage: React.FC = () => {
               </div>
               <p>
                 {lang === 'fr'
-                  ? 'Scannez ce QR code puis saisissez le code à 6 chiffres pour obtenir votre session JWT.'
-                  : 'Scan this QR code and enter the 6-digit code to obtain your JWT session.'}
+                  ? 'Scannez ce QR code puis saisissez le code à 6 chiffres pour continuer.'
+                  : 'Scan this QR code and enter the 6-digit code to continue.'}
               </p>
             </div>
 
@@ -386,12 +386,12 @@ export const LoginPage: React.FC = () => {
             <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-950 space-y-1.5">
               <div className="font-semibold flex items-center gap-2">
                 <Check className="w-4 h-4 text-emerald-700" />
-                {lang === 'fr' ? 'Authentification JWT + 2FA validée' : 'JWT + 2FA Authentication Verified'}
+                {lang === 'fr' ? 'Identité vérifiée' : 'Identity Verified'}
               </div>
               <p>
                 {lang === 'fr'
-                  ? 'Cliquez ci-dessous pour ouvrir votre session Google sécurisée et accéder aux répertoires et à votre tableau de bord Cloud Firestore.'
-                  : 'Click below to link your verified Google session and open Cloud Firestore directories and your dashboard.'}
+                  ? 'Cliquez ci-dessous pour continuer avec votre compte Google et accéder à votre tableau de bord.'
+                  : 'Click below to continue with your Google account and open your dashboard.'}
               </p>
             </div>
 

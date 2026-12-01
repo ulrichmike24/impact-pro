@@ -61,19 +61,24 @@ function checkIpRateLimit(ip: string, bucket: string, maxRequests = 30, windowMs
   return true;
 }
 
-function getFirebaseProjectId(): string | undefined {
+function getFirebaseProjectId(): string {
   if (process.env.GOOGLE_CLOUD_PROJECT) return process.env.GOOGLE_CLOUD_PROJECT;
   if (process.env.FIREBASE_PROJECT_ID) return process.env.FIREBASE_PROJECT_ID;
-  try {
-    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(configPath)) {
-      const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8')) as { projectId?: string };
-      return parsed.projectId;
+  if (process.env.VITE_FIREBASE_PROJECT_ID) return process.env.VITE_FIREBASE_PROJECT_ID;
+  for (const candidate of [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), '..', 'firebase-applet-config.json'),
+  ]) {
+    try {
+      if (fs.existsSync(candidate)) {
+        const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8')) as { projectId?: string };
+        if (parsed.projectId) return parsed.projectId;
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
   }
-  return undefined;
+  return 'genial-booth-n1ttq';
 }
 
 function getFirebaseAdminAuth() {

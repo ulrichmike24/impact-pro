@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, ArrowRight, CheckCircle2, MapPin, Briefcase, Building2, FolderKanban, ShieldCheck } from 'lucide-react';
+import { Search, ArrowRight, CheckCircle2, MapPin, Briefcase, Building2, FolderKanban } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchPublicProfiles, fetchPublicProjects } from '../../services/profiles/profileService';
@@ -254,29 +254,23 @@ export const HomePage: React.FC = () => {
         <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
           <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2.5 max-w-2xl">
-              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#142B4A] bg-slate-100 px-3 py-1.5 rounded-lg">
-                <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" />
-                {lang === 'fr'
-                  ? 'Sécurité renforcée : Mot de passe + 2FA JWT + Google Auth'
-                  : 'Strong Security: Password + 2FA JWT + Google Auth'}
-              </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A]">
                 {jwtUser
                   ? lang === 'fr'
                     ? 'Liez votre compte Google pour ouvrir les répertoires'
                     : 'Link your Google account to unlock directories'
                   : lang === 'fr'
-                  ? 'Créez votre compte sécurisé ou connectez-vous pour accéder au réseau'
-                  : 'Create your secured account or sign in to access the network'}
+                  ? 'Connectez-vous ou créez votre compte pour accéder au réseau'
+                  : 'Sign in or create your account to access the network'}
               </h2>
               <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
                 {jwtUser
                   ? lang === 'fr'
-                    ? `Session JWT + 2FA active (${jwtUser.email}). Cliquez sur « Continuer avec Google » pour charger les données Cloud Firestore.`
-                    : `JWT + 2FA session active (${jwtUser.email}). Click "Continue with Google" to load Cloud Firestore directories.`
+                    ? `Votre compte (${jwtUser.email}) est vérifié. Cliquez sur « Continuer avec Google » pour accéder aux répertoires.`
+                    : `Your account (${jwtUser.email}) is verified. Click "Continue with Google" to access directories.`
                   : lang === 'fr'
-                  ? 'Chaque utilisateur crée d’abord son compte protégé par mot de passe fort et double authentification 2FA (JWT), puis peut choisir de continuer avec Google.'
-                  : 'Each user first creates an account secured by strong password and 2FA (JWT), and can then choose to continue with Google.'}
+                  ? 'Créez d’abord votre compte personnel, puis accédez aux profils, entreprises, services et opportunités du réseau.'
+                  : 'Create your personal account first, then explore profiles, companies, services, and network opportunities.'}
               </p>
               {authError && (
                 <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">

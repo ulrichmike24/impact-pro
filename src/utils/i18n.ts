@@ -102,9 +102,9 @@ export const translations = {
     },
     auth: {
       loginTitle: 'Connexion à votre espace',
-      loginSubtitle: 'Authentifiez-vous par e-mail, mot de passe et code 2FA (JWT), ou via votre compte Google déjà lié.',
+      loginSubtitle: 'Connectez-vous avec votre e-mail et mot de passe ou via votre compte Google lié.',
       registerTitle: 'Créer votre compte Impact Connect',
-      registerSubtitle: 'Créez d’abord votre compte sécurisé (mot de passe fort + 2FA JWT), puis liez votre compte Google.',
+      registerSubtitle: 'Créez d’abord votre compte personnel, puis liez votre compte Google.',
       googleBtn: 'Continuer avec Google',
       email: 'Adresse e-mail',
       password: 'Mot de passe',
@@ -335,9 +335,9 @@ export const translations = {
     },
     auth: {
       loginTitle: 'Sign in to your workspace',
-      loginSubtitle: 'Sign in with your email, password, and 2FA code (JWT), or your linked Google account.',
+      loginSubtitle: 'Sign in with your email and password, or your linked Google account.',
       registerTitle: 'Create your Impact Connect account',
-      registerSubtitle: 'First create your secured account (strong password + 2FA JWT), then link your Google account.',
+      registerSubtitle: 'First create your personal account, then link your Google account.',
       googleBtn: 'Continue with Google',
       email: 'Email address',
       password: 'Password',

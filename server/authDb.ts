@@ -27,7 +27,9 @@ let dbInstance: DatabaseSync | null = null;
 export function getAuthDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
 
-  const dataDir = path.resolve(process.cwd(), 'data');
+  const dataDir =
+    process.env.AUTH_DB_DIR?.trim() ||
+    (process.env.VERCEL ? '/tmp/impact-connect-data' : path.resolve(process.cwd(), 'data'));
   fs.mkdirSync(dataDir, { recursive: true });
   const dbPath = path.join(dataDir, 'auth.db');
 

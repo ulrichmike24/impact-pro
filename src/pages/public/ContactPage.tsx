@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { contactSchema } from '../../schemas/validation';
@@ -98,18 +98,14 @@ export const ContactPage: React.FC = () => {
       <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-8">
         {!isAuthenticated ? (
           <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#142B4A] bg-slate-100 px-3 py-1.5 rounded-lg">
-              <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" />
-              {lang === 'fr' ? 'Accès protégé JWT + 2FA + Google' : 'Protected by JWT + 2FA + Google'}
-            </div>
             <p className="text-sm text-slate-700 leading-relaxed">
               {jwtUser
                 ? lang === 'fr'
                   ? 'Liez votre compte Google pour envoyer votre message de façon authentifiée.'
                   : 'Link your Google account to submit an authenticated message.'
                 : lang === 'fr'
-                ? 'Connectez-vous ou créez un compte sécurisé (e-mail, mot de passe et 2FA) avant d’écrire à l’équipe.'
-                : 'Sign in or create a secured account (email, password, and 2FA) before contacting the team.'}
+                ? 'Connectez-vous ou créez un compte avant d’écrire à l’équipe.'
+                : 'Sign in or create an account before contacting the team.'}
             </p>
             {error && <div className="text-xs font-medium text-red-700">{error}</div>}
             <div className="flex flex-wrap gap-3">

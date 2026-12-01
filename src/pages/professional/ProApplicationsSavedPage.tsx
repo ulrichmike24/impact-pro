@@ -231,15 +231,15 @@ export const ProApplicationsSavedPage: React.FC<{
               </div>
               <div>
                 <strong className="text-[#0F172A]">
-                  {lang === 'fr' ? 'Sécurité JWT + 2FA (TOTP) : ' : 'JWT + 2FA (TOTP) Security: '}
+                  {lang === 'fr' ? 'Double authentification (2FA) : ' : 'Two-Factor Authentication (2FA): '}
                 </strong>
                 {jwtUser?.twoFactorEnabled
                   ? lang === 'fr'
-                    ? 'Activée (jeton JWT HS256 en mémoire)'
-                    : 'Active (in-memory HS256 JWT)'
+                    ? 'Activée'
+                    : 'Enabled'
                   : lang === 'fr'
-                  ? 'Session Google vérifiée'
-                  : 'Verified Google session'}
+                  ? 'Vérifiée'
+                  : 'Verified'}
               </div>
               <div>
                 <strong className="text-[#0F172A]">

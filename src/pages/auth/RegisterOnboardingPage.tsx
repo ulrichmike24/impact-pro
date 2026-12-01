@@ -816,13 +816,13 @@ export const RegisterOnboardingPage: React.FC = () => {
                   <div className="font-semibold flex items-center gap-2">
                     <Check className="w-4 h-4 text-emerald-700 shrink-0" />
                     {lang === 'fr'
-                      ? 'Compte créé avec mot de passe chiffré, 2FA TOTP activée et session JWT signée.'
-                      : 'Account created with encrypted password, active TOTP 2FA, and signed JWT session.'}
+                      ? 'Compte créé et vérifié avec succès.'
+                      : 'Account created and verified successfully.'}
                   </div>
                   <p className="text-emerald-900">
                     {lang === 'fr'
-                      ? `Identifiant : ${jwtUser.email}. Liez maintenant votre compte Google pour activer la sauvegarde de votre profil dans Cloud Firestore et passer à l’étape 2.`
-                      : `Account: ${jwtUser.email}. Now link your Google account to unlock Cloud Firestore profile storage and continue to step 2.`}
+                      ? `Identifiant : ${jwtUser.email}. Liez maintenant votre compte Google pour accéder à votre profil et passer à l’étape 2.`
+                      : `Account: ${jwtUser.email}. Now link your Google account to access your profile and continue to step 2.`}
                   </p>
                 </div>
 
@@ -841,8 +841,8 @@ export const RegisterOnboardingPage: React.FC = () => {
                   <div className="font-semibold flex items-center gap-2">
                     <Smartphone className="w-4 h-4 text-[#1D4ED8]" />
                     {lang === 'fr'
-                      ? 'Activation obligatoire de la double authentification (2FA TOTP)'
-                      : 'Mandatory Two-Factor Authentication (TOTP 2FA) Setup'}
+                      ? 'Activation de la double authentification (2FA)'
+                      : 'Two-Factor Authentication (2FA) Setup'}
                   </div>
                   <p>
                     {lang === 'fr'
@@ -947,8 +947,8 @@ export const RegisterOnboardingPage: React.FC = () => {
                   <Lock className="w-4 h-4 text-[#142B4A] shrink-0 mt-0.5" />
                   <span>
                     {lang === 'fr'
-                      ? 'Sécurité forte : chaque compte est protégé par hachage scrypt, authentification 2FA (TOTP) et jeton JWT signé avant de pouvoir utiliser la connexion Google.'
-                      : 'Strong security: every account is protected by scrypt password hashing, TOTP 2FA, and signed JWT before linking Google sign-in.'}
+                      ? 'Créez votre compte avec un mot de passe fort et la double vérification avant de lier votre compte Google.'
+                      : 'Create your account with a strong password and two-step verification before linking Google.'}
                   </span>
                 </div>
 

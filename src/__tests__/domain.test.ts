@@ -22,6 +22,12 @@ import {
   filterPersonalServices,
   filterPersonalJobs,
 } from '../utils/starterCatalogIds';
+import {
+  getPrimaryAccountSpace,
+  getPrimaryDashboardPath,
+  isPathInSpace,
+} from '../utils/accountRouting';
+import { hashAdminPassphrase, verifyAdminPassphrase } from '../utils/adminCrypto';
 
 describe('AlliancePro Validation & Domain Helpers', () => {
   it('validates profile schema and rejects invalid fields', () => {
@@ -385,5 +391,50 @@ describe('AlliancePro Validation & Domain Helpers', () => {
       myUid,
     );
     expect(personalJobs.map((j) => j.jobId)).toEqual(['job_mine']);
+  });
+
+  it('maps each user account strictly to its isolated primary dashboard space', () => {
+    expect(getPrimaryAccountSpace(undefined)).toBe('professional');
+    expect(getPrimaryAccountSpace(['professional', 'church_member'])).toBe('professional');
+    expect(getPrimaryAccountSpace(['entrepreneur'])).toBe('entrepreneur');
+    expect(getPrimaryAccountSpace(['company'])).toBe('company');
+
+    expect(getPrimaryDashboardPath(['professional'])).toBe('/dashboard');
+    expect(getPrimaryDashboardPath(['entrepreneur', 'church_member'])).toBe('/dashboard/entrepreneur');
+    expect(getPrimaryDashboardPath(['company'])).toBe('/dashboard/company');
+
+    expect(isPathInSpace('/dashboard/profile', 'professional')).toBe(true);
+    expect(isPathInSpace('/dashboard/company', 'professional')).toBe(false);
+    expect(isPathInSpace('/dashboard/entrepreneur/services', 'entrepreneur')).toBe(true);
+    expect(isPathInSpace('/dashboard/services', 'entrepreneur')).toBe(false);
+    expect(isPathInSpace('/dashboard/company/jobs', 'company')).toBe(true);
+  });
+
+  it('encrypts and verifies Super Admin credentials via PBKDF2-SHA256 with unique salts', async () => {
+    const sealedA = await hashAdminPassphrase('SuperSecret#2026!');
+    const sealedB = await hashAdminPassphrase('SuperSecret#2026!');
+
+    expect(sealedA.accessAlgorithm).toBe('PBKDF2-SHA256');
+    expect(sealedA.accessIterations).toBeGreaterThanOrEqual(100_000);
+    expect(sealedA.accessSalt).not.toBe(sealedB.accessSalt);
+    expect(sealedA.accessHash).not.toBe(sealedB.accessHash);
+
+    await expect(
+      verifyAdminPassphrase(
+        'SuperSecret#2026!',
+        sealedA.accessSalt,
+        sealedA.accessHash,
+        sealedA.accessIterations,
+      ),
+    ).resolves.toBe(true);
+
+    await expect(
+      verifyAdminPassphrase(
+        'WrongPassword123',
+        sealedA.accessSalt,
+        sealedA.accessHash,
+        sealedA.accessIterations,
+      ),
+    ).resolves.toBe(false);
   });
 });

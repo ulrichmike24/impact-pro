@@ -39,7 +39,6 @@ import type {
   SkillTaxonomyItem,
 } from '../../types/domain';
 import { formatFirestoreDate } from '../../utils/helpers';
-import { BOOTSTRAP_ADMIN_EMAIL } from '../../utils/i18n';
 
 export const AdminDashboardPage: React.FC<{
   section: 'overview' | 'users' | 'moderation' | 'verifications' | 'taxonomy' | 'audit';
@@ -204,8 +203,8 @@ export const AdminDashboardPage: React.FC<{
                 <h1 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A]">
                   {t.dashboard.adminSpace}
                 </h1>
-                <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-[#142B4A] text-[#F3CF7A] rounded break-all">
-                  Super Admin · {BOOTSTRAP_ADMIN_EMAIL}
+                <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-[#142B4A] text-[#F3CF7A] rounded">
+                  Super Admin
                 </span>
               </div>
               <p className="text-sm text-slate-700 mt-1">

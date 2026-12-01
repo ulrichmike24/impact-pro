@@ -4,12 +4,7 @@ import {
   onAuthStateChanged,
   signInWithPopup,
   GoogleAuthProvider,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
-  sendPasswordResetEmail,
   signOut as firebaseSignOut,
-  updateProfile,
 } from 'firebase/auth';
 import {
   doc,
@@ -23,28 +18,22 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../services/firebase/config';
 import type { UserAccount, LanguageCode, ProfileType } from '../types/domain';
 import { BOOTSTRAP_ADMIN_EMAIL } from '../utils/i18n';
+import { hashAdminPassphrase, verifyAdminPassphrase } from '../utils/adminCrypto';
 
 interface AuthContextValue {
   firebaseUser: User | null;
   userAccount: UserAccount | null;
   loading: boolean;
   isAdmin: boolean;
+  isAdminSessionUnlocked: boolean;
+  adminCredentialConfigured: boolean | null;
   isEmailVerified: boolean;
   signInWithGoogle: () => Promise<User>;
-  signInWithEmail: (email: string, password: string) => Promise<User>;
-  registerWithEmail: (params: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone?: string;
-    password: string;
-    preferredLanguage: LanguageCode;
-    termsAccepted: boolean;
-  }) => Promise<User>;
-  sendVerificationEmail: () => Promise<void>;
   reloadUser: () => Promise<boolean>;
-  resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
+  verifyAndUnlockAdmin: (params: { email: string; password: string }) => Promise<void>;
+  setupAndUnlockAdminPassphrase: (params: { email: string; passphrase: string }) => Promise<void>;
+  lockAdminSession: () => void;
   ensureUserAccountDoc: (
     user: User,
     overrides?: Partial<Pick<UserAccount, 'firstName' | 'lastName' | 'phone' | 'preferredLanguage' | 'profileTypes'>>,
@@ -58,6 +47,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userAccount, setUserAccount] = useState<UserAccount | null>(null);
   const [isAdminDoc, setIsAdminDoc] = useState(false);
+  const [adminDocData, setAdminDocData] = useState<{
+    accessHash?: string;
+    accessSalt?: string;
+    accessIterations?: number;
+  } | null>(null);
+  const [adminUnlockedUid, setAdminUnlockedUid] = useState<string | null>(null);
+  const [emailVerifiedState, setEmailVerifiedState] = useState(false);
   const [loading, setLoading] = useState(true);
   const pendingEnsureRef = useRef<Map<string, Promise<void>>>(new Map());
 
@@ -132,6 +128,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
+      setEmailVerifiedState(Boolean(user?.emailVerified));
       if (unsubUserDoc) {
         unsubUserDoc();
         unsubUserDoc = undefined;
@@ -144,9 +141,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!user) {
         setUserAccount(null);
         setIsAdminDoc(false);
+        setAdminDocData(null);
+        setAdminUnlockedUid(null);
+        setEmailVerifiedState(false);
         setLoading(false);
         return;
       }
+
+      setAdminUnlockedUid((prev) => (prev === user.uid ? prev : null));
 
       if (user.emailVerified) {
         try {
@@ -178,10 +180,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       unsubAdminDoc = onSnapshot(
         doc(db, 'admins', user.uid),
         (snapshot) => {
-          setIsAdminDoc(snapshot.exists());
+          if (snapshot.exists()) {
+            const data = snapshot.data() as {
+              accessHash?: string;
+              accessSalt?: string;
+              accessIterations?: number;
+            };
+            setIsAdminDoc(true);
+            setAdminDocData(data);
+          } else {
+            setIsAdminDoc(false);
+            setAdminDocData(null);
+          }
         },
         () => {
           setIsAdminDoc(false);
+          setAdminDocData(null);
         },
       );
     });
@@ -203,77 +217,125 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return cred.user;
   };
 
-  const signInWithEmail = async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(auth, email, password);
-    if (cred.user.emailVerified) {
-      await ensureUserAccountDoc(cred.user);
-    }
-    return cred.user;
-  };
-
-  const registerWithEmail = async (params: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone?: string;
-    password: string;
-    preferredLanguage: LanguageCode;
-    termsAccepted: boolean;
-  }) => {
-    const cred = await createUserWithEmailAndPassword(auth, params.email, params.password);
-    await updateProfile(cred.user, {
-      displayName: `${params.firstName} ${params.lastName}`.trim(),
-    });
-    await sendEmailVerification(cred.user);
-    try {
-      window.localStorage.setItem(
-        'alliancepro_pending_user',
-        JSON.stringify({
-          firstName: params.firstName,
-          lastName: params.lastName,
-          phone: params.phone || '',
-          preferredLanguage: params.preferredLanguage,
-        }),
-      );
-    } catch {
-      // ignore storage error
-    }
-    return cred.user;
-  };
-
-  const sendVerificationEmail = async () => {
-    if (auth.currentUser && !auth.currentUser.emailVerified) {
-      await sendEmailVerification(auth.currentUser);
-    }
-  };
-
   const reloadUser = async () => {
     if (!auth.currentUser) return false;
     await auth.currentUser.reload();
     const refreshed = auth.currentUser;
-    setFirebaseUser({ ...refreshed } as User);
     if (refreshed.emailVerified) {
-      let pending: Partial<UserAccount> = {};
-      try {
-        const raw = window.localStorage.getItem('alliancepro_pending_user');
-        if (raw) {
-          pending = JSON.parse(raw) as Partial<UserAccount>;
-          window.localStorage.removeItem('alliancepro_pending_user');
-        }
-      } catch {
-        // ignore
-      }
-      await ensureUserAccountDoc(refreshed, pending);
+      await refreshed.getIdToken(true);
+    }
+    setEmailVerifiedState(Boolean(refreshed.emailVerified));
+    setFirebaseUser(refreshed);
+    if (refreshed.emailVerified) {
+      await ensureUserAccountDoc(refreshed);
     }
     return refreshed.emailVerified;
   };
 
-  const resetPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email);
+  const signOut = async () => {
+    setAdminUnlockedUid(null);
+    await firebaseSignOut(auth);
   };
 
-  const signOut = async () => {
-    await firebaseSignOut(auth);
+  const lockAdminSession = useCallback(() => {
+    setAdminUnlockedUid(null);
+  }, []);
+
+  const verifyAndUnlockAdmin = async ({ email, password }: { email: string; password: string }) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
+      throw new Error('ADMIN_CREDENTIALS_REQUIRED');
+    }
+
+    const currentUser = auth.currentUser;
+    if (!currentUser || !currentUser.emailVerified) {
+      throw new Error('ADMIN_GOOGLE_AUTH_REQUIRED');
+    }
+
+    if ((currentUser.email || '').toLowerCase() !== normalizedEmail) {
+      throw new Error('ADMIN_EMAIL_MISMATCH');
+    }
+
+    const adminRef = doc(db, 'admins', currentUser.uid);
+    const adminSnap = await getDoc(adminRef);
+    const isBootstrap = (currentUser.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+
+    if (!adminSnap.exists() && !isBootstrap) {
+      throw new Error('ADMIN_NOT_AUTHORIZED');
+    }
+
+    const existingData = adminSnap.exists()
+      ? (adminSnap.data() as { accessHash?: string; accessSalt?: string; accessIterations?: number })
+      : null;
+
+    if (!existingData?.accessHash || !existingData?.accessSalt) {
+      throw new Error('ADMIN_SETUP_REQUIRED');
+    }
+
+    const valid = await verifyAdminPassphrase(
+      password,
+      existingData.accessSalt,
+      existingData.accessHash,
+      existingData.accessIterations,
+    );
+    if (!valid) {
+      throw new Error('ADMIN_INVALID_PASSWORD');
+    }
+
+    setAdminUnlockedUid(currentUser.uid);
+  };
+
+  const setupAndUnlockAdminPassphrase = async ({
+    email,
+    passphrase,
+  }: {
+    email: string;
+    passphrase: string;
+  }) => {
+    const currentUser = auth.currentUser;
+    if (!currentUser || !currentUser.emailVerified) {
+      throw new Error('ADMIN_AUTH_REQUIRED');
+    }
+    if ((currentUser.email || '').toLowerCase() !== email.trim().toLowerCase()) {
+      throw new Error('ADMIN_EMAIL_MISMATCH');
+    }
+    if (passphrase.length < 8) {
+      throw new Error('ADMIN_PASSPHRASE_TOO_SHORT');
+    }
+
+    const adminRef = doc(db, 'admins', currentUser.uid);
+    const adminSnap = await getDoc(adminRef);
+    const isBootstrap = (currentUser.email || '').toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
+
+    if (!adminSnap.exists() && !isBootstrap) {
+      throw new Error('ADMIN_NOT_AUTHORIZED');
+    }
+
+    const existingData = adminSnap.exists()
+      ? (adminSnap.data() as { accessHash?: string; accessSalt?: string })
+      : null;
+    if (existingData?.accessHash && existingData?.accessSalt) {
+      throw new Error('ADMIN_ALREADY_CONFIGURED');
+    }
+
+    const creds = await hashAdminPassphrase(passphrase);
+    if (!adminSnap.exists()) {
+      await setDoc(adminRef, {
+        uid: currentUser.uid,
+        email: (currentUser.email || email.trim()).slice(0, 160),
+        role: 'SUPER_ADMIN',
+        ...creds,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(adminRef, {
+        ...creds,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    setAdminUnlockedUid(currentUser.uid);
   };
 
   const updateOnboardingProgress = async (
@@ -301,11 +363,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const isEmailVerified = Boolean(firebaseUser?.emailVerified);
+  const isEmailVerified = Boolean(firebaseUser?.emailVerified || emailVerifiedState);
   const isAdmin = Boolean(
     isEmailVerified &&
       ((firebaseUser?.email?.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase()) || isAdminDoc),
   );
+  const isAdminSessionUnlocked = Boolean(
+    isAdmin && firebaseUser && adminUnlockedUid === firebaseUser.uid,
+  );
+  const adminCredentialConfigured = isAdmin
+    ? Boolean(adminDocData?.accessHash && adminDocData?.accessSalt)
+    : null;
 
   return (
     <AuthContext.Provider
@@ -314,14 +382,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         userAccount,
         loading,
         isAdmin,
+        isAdminSessionUnlocked,
+        adminCredentialConfigured,
         isEmailVerified,
         signInWithGoogle,
-        signInWithEmail,
-        registerWithEmail,
-        sendVerificationEmail,
         reloadUser,
-        resetPassword,
         signOut,
+        verifyAndUnlockAdmin,
+        setupAndUnlockAdminPassphrase,
+        lockAdminSession,
         ensureUserAccountDoc,
         updateOnboardingProgress,
       }}

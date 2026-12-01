@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Plus, Trash2, Upload } from 'lucide-react';
+import { Check, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
-import { registerStep1Schema } from '../../schemas/validation';
 import {
   fetchMyProfiles,
   saveProfile,
@@ -26,6 +25,7 @@ import type {
   VisibilityLevel,
 } from '../../types/domain';
 import { calculateProfileCompletion, generateId, slugify } from '../../utils/helpers';
+import { getPrimaryDashboardPath } from '../../utils/accountRouting';
 import { SafeImage } from '../../components/common/SafeImage';
 
 interface DraftSkill {
@@ -80,10 +80,6 @@ export const RegisterOnboardingPage: React.FC = () => {
     userAccount,
     isEmailVerified,
     signInWithGoogle,
-    signInWithEmail,
-    registerWithEmail,
-    sendVerificationEmail,
-    resetPassword,
     updateOnboardingProgress,
   } = useAuth();
   const { lang, setLang, t } = useLanguage();
@@ -96,19 +92,11 @@ export const RegisterOnboardingPage: React.FC = () => {
   const [photoUploadError, setPhotoUploadError] = useState('');
   const [projUploadError, setProjUploadError] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [emailInUseDetected, setEmailInUseDetected] = useState(false);
-  const [infoMsg, setInfoMsg] = useState('');
   const [activeProfileId, setActiveProfileId] = useState<string>('');
   const hydratedProfileUidRef = useRef<string | null>(null);
   const hydratedAccountUidRef = useRef<string | null>(null);
 
   // Step 1
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
 
   // Step 2
@@ -213,9 +201,6 @@ export const RegisterOnboardingPage: React.FC = () => {
     if (hydratedAccountUidRef.current === firebaseUser.uid) return;
     hydratedAccountUidRef.current = firebaseUser.uid;
 
-    setFirstName(userAccount.firstName);
-    setLastName(userAccount.lastName);
-    setEmail(userAccount.email);
     setDisplayName((prev) => prev || `${userAccount.firstName} ${userAccount.lastName}`.trim());
     if (userAccount.profileTypes?.length) {
       setProfileTypes(userAccount.profileTypes);
@@ -275,103 +260,34 @@ export const RegisterOnboardingPage: React.FC = () => {
     void resume();
   }, [firebaseUser, isEmailVerified]);
 
-  const toggleProfileType = (type: ProfileType) => {
+  const selectPrimaryAccountType = (type: 'professional' | 'entrepreneur' | 'company') => {
     setProfileTypes((prev) => {
-      if (prev.includes(type)) {
-        return prev.length > 1 ? prev.filter((item) => item !== type) : prev;
-      }
-      return [...prev, type];
+      const hasChurch = prev.includes('church_member') || isChurchMember;
+      return hasChurch ? [type, 'church_member'] : [type];
     });
-    if (type === 'church_member') {
-      setIsChurchMember((prev) => !prev);
-    }
   };
 
-  const handleStep1Submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    setInfoMsg('');
-    setEmailInUseDetected(false);
-    const parsed = registerStep1Schema.safeParse({
-      firstName,
-      lastName,
-      email,
-      phone,
-      password,
-      confirmPassword,
-      termsAccepted,
-    });
-    if (!parsed.success) {
-      setErrorMsg(parsed.error.issues[0]?.message || 'Vérifiez vos informations.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await registerWithEmail({
-        firstName: parsed.data.firstName,
-        lastName: parsed.data.lastName,
-        email: parsed.data.email,
-        phone: parsed.data.phone,
-        password: parsed.data.password,
-        preferredLanguage: lang,
-        termsAccepted: true,
+  const toggleChurchAffiliation = () => {
+    setIsChurchMember((prev) => {
+      const next = !prev;
+      setProfileTypes((curr) => {
+        const primary = curr.find((t) => t !== 'church_member') || 'professional';
+        return next ? [primary, 'church_member'] : [primary];
       });
-      setDisplayName(`${parsed.data.firstName} ${parsed.data.lastName}`.trim());
-      navigate('/verify-email');
-    } catch (err) {
-      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
-      const msg = err instanceof Error ? err.message : 'Erreur d’inscription';
-      if (code === 'auth/email-already-in-use' || msg.includes('email-already-in-use')) {
-        // Attempt seamless sign-in if the user previously started registration with the same password
-        try {
-          const existingUser = await signInWithEmail(parsed.data.email, parsed.data.password);
-          setDisplayName(`${parsed.data.firstName} ${parsed.data.lastName}`.trim());
-          if (!existingUser.emailVerified) {
-            try {
-              await sendVerificationEmail();
-            } catch {
-              // ignore rate-limit on resend
-            }
-            navigate('/verify-email');
-          } else {
-            setStep(2);
-          }
-          return;
-        } catch {
-          setEmailInUseDetected(true);
-          setErrorMsg(t.auth.emailInUseDesc);
-        }
-      } else if (code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')) {
-        setErrorMsg(t.auth.emailProviderHint);
-      } else if (code === 'auth/too-many-requests' || msg.includes('too-many-requests')) {
-        setErrorMsg(t.auth.tooManyRequests);
-      } else {
-        setErrorMsg(msg);
-      }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSendPasswordSetup = async () => {
-    if (!email.trim()) return;
-    setBusy(true);
-    setErrorMsg('');
-    try {
-      await resetPassword(email.trim());
-      setInfoMsg(t.auth.resetSent);
-      setEmailInUseDetected(false);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Reset failed');
-    } finally {
-      setBusy(false);
-    }
+      return next;
+    });
   };
 
   const handleGoogleOnboarding = async () => {
     setErrorMsg('');
-    setInfoMsg('');
-    setEmailInUseDetected(false);
+    if (!termsAccepted) {
+      setErrorMsg(
+        lang === 'fr'
+          ? 'Veuillez accepter les conditions d’utilisation avant de continuer avec Google.'
+          : 'Please accept the terms of service before continuing with Google.',
+      );
+      return;
+    }
     setBusy(true);
     try {
       const u = await signInWithGoogle();
@@ -465,8 +381,8 @@ export const RegisterOnboardingPage: React.FC = () => {
           contactVisibility,
           portfolioVisibility,
           availabilityVisibility,
-          publicEmail: contactVisibility === 'public' ? publicEmail.slice(0, 160) : '',
-          publicPhone: contactVisibility === 'public' ? publicPhone.slice(0, 40) : '',
+          publicEmail: contactVisibility === 'public' ? publicEmail.trim().slice(0, 160) : '',
+          publicPhone: contactVisibility === 'public' ? publicPhone.trim().slice(0, 40) : '',
           status: finalStatus,
           completionScore,
         },
@@ -628,7 +544,7 @@ export const RegisterOnboardingPage: React.FC = () => {
 
         await Promise.all(subWrites);
       }
-      navigate('/dashboard');
+      navigate(getPrimaryDashboardPath(profileTypes));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la finalisation');
     } finally {
@@ -737,59 +653,32 @@ export const RegisterOnboardingPage: React.FC = () => {
         </div>
       </div>
 
-      {infoMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-xs font-medium text-emerald-900">
-          {infoMsg}
-        </div>
-      )}
-
       {errorMsg && (
-        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-xs font-medium text-red-800 space-y-3">
-          <div>{errorMsg}</div>
-          {emailInUseDetected && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                onClick={handleGoogleOnboarding}
-                disabled={busy}
-                className="px-3 py-2 text-xs font-semibold bg-white border border-slate-300 text-[#142B4A] rounded-lg hover:bg-slate-50"
-              >
-                {t.auth.googleBtn}
-              </button>
-              <button
-                type="button"
-                onClick={handleSendPasswordSetup}
-                disabled={busy}
-                className="px-3 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d66]"
-              >
-                {t.auth.sendSetupLink}
-              </button>
-              <Link
-                to="/login"
-                className="px-3 py-2 text-xs font-semibold text-[#1D4ED8] hover:underline"
-              >
-                {t.nav.login}
-              </Link>
-            </div>
-          )}
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-xs font-medium text-red-800">
+          {errorMsg}
         </div>
       )}
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-6">
-        {/* STEP 1: Account Creation */}
+        {/* STEP 1: Verified Google Authentication */}
         {step === 1 && (
           <div className="space-y-6">
-            <div>
-              <h2 className="text-lg font-display font-semibold text-[#142B4A]">
-                {t.auth.registerTitle}
-              </h2>
-              <p className="text-sm text-slate-700 mt-1">{t.auth.registerSubtitle}</p>
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#142B4A] text-[#FCD34D] flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+                  {t.auth.registerTitle}
+                </h2>
+                <p className="text-sm text-slate-700 mt-1">{t.auth.registerSubtitle}</p>
+              </div>
             </div>
 
             {firebaseUser && isEmailVerified ? (
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-sm font-medium text-emerald-900 break-all">
-                  {lang === 'fr' ? 'Compte connecté :' : 'Signed in as:'} {firebaseUser.email}
+                  {lang === 'fr' ? 'Identité Google vérifiée :' : 'Verified Google account:'} {firebaseUser.email}
                 </span>
                 <button
                   type="button"
@@ -800,131 +689,48 @@ export const RegisterOnboardingPage: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <>
+              <div className="space-y-5">
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                  {lang === 'fr'
+                    ? 'Impact Connect protège chaque compte et ses données personnelles via une authentification Google vérifiée. Validez les conditions ci-dessous pour créer votre profil en toute sécurité.'
+                    : 'Impact Connect protects every account and personal record with verified Google Authentication. Accept the terms below to continue securely.'}
+                </div>
+
+                <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => {
+                      setTermsAccepted(e.target.checked);
+                      if (e.target.checked && errorMsg) setErrorMsg('');
+                    }}
+                    className="mt-0.5 w-4 h-4 rounded border-slate-300 shrink-0"
+                  />
+                  <span>{t.auth.terms}</span>
+                </label>
+
+                {errorMsg && (
+                  <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs font-medium text-red-800">
+                    {errorMsg}
+                  </div>
+                )}
+
                 <button
                   type="button"
                   onClick={handleGoogleOnboarding}
                   disabled={busy}
-                  className="w-full py-2.5 px-4 text-sm font-semibold border border-slate-300 rounded-lg bg-white hover:bg-slate-50 text-[#0F172A] min-h-[44px]"
+                  className="w-full py-3 px-4 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
                 >
-                  {t.auth.googleBtn}
+                  {busy ? t.common.loading : t.auth.googleBtn}
                 </button>
 
-                <div className="relative flex items-center justify-center">
-                  <div className="border-t border-slate-200 w-full" />
-                  <span className="bg-white px-3 text-xs font-medium text-slate-600 whitespace-nowrap">
-                    {t.auth.orEmail}
-                  </span>
-                  <div className="border-t border-slate-200 w-full" />
+                <div className="pt-2 border-t border-slate-100 text-xs text-slate-700 flex items-center justify-between gap-2">
+                  <span>{t.auth.hasAccount}</span>
+                  <Link to="/login" className="font-semibold text-[#1D4ED8] hover:underline">
+                    {t.nav.login}
+                  </Link>
                 </div>
-
-                <form onSubmit={handleStep1Submit} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-800 mb-1">
-                        {t.auth.firstName}
-                      </label>
-                      <input
-                        type="text"
-                        value={firstName}
-                        onChange={(e) => setFirstName(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-800 mb-1">
-                        {t.auth.lastName}
-                      </label>
-                      <input
-                        type="text"
-                        value={lastName}
-                        onChange={(e) => setLastName(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-800 mb-1">
-                        {t.auth.email}
-                      </label>
-                      <input
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-800 mb-1">
-                        {t.auth.phone}
-                      </label>
-                      <input
-                        type="tel"
-                        value={phone}
-                        onChange={(e) => setPhone(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-800 mb-1">
-                        {t.auth.password}
-                      </label>
-                      <input
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                        required
-                        minLength={8}
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-800 mb-1">
-                        {t.auth.confirmPassword}
-                      </label>
-                      <input
-                        type="password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-                        required
-                        minLength={8}
-                      />
-                    </div>
-                  </div>
-
-                  <label className="flex items-start gap-2.5 text-xs font-medium text-slate-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={termsAccepted}
-                      onChange={(e) => setTermsAccepted(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 rounded border-slate-300 shrink-0"
-                    />
-                    <span>{t.auth.terms}</span>
-                  </label>
-
-                  <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2">
-                    <Link to="/login" className="text-xs font-semibold text-[#1D4ED8] hover:underline text-center sm:text-left">
-                      {t.auth.hasAccount} {t.nav.login}
-                    </Link>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] disabled:opacity-60 min-h-[44px]"
-                    >
-                      {t.auth.createAccountBtn}
-                    </button>
-                  </div>
-                </form>
-              </>
+              </div>
             )}
           </div>
         )}
@@ -932,34 +738,51 @@ export const RegisterOnboardingPage: React.FC = () => {
         {/* STEP 2: Profile Types */}
         {step === 2 && (
           <div className="space-y-5">
-            <h2 className="text-lg font-display font-semibold text-[#142B4A]">
-              {lang === 'fr'
-                ? 'Sélectionnez vos types d’activité (choix multiples)'
-                : 'Select your profile activities (multi-select)'}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {(['professional', 'entrepreneur', 'company', 'church_member'] as ProfileType[]).map(
-                (pt) => {
-                  const selected = profileTypes.includes(pt);
-                  return (
-                    <button
-                      key={pt}
-                      type="button"
-                      onClick={() => toggleProfileType(pt)}
-                      className={`text-left p-4 rounded-xl border transition-colors ${
-                        selected
-                          ? 'border-[#2563EB] bg-[#2563EB]/5'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="font-semibold text-sm text-[#142B4A]">
-                        {t.profileTypes[pt]}
-                      </div>
-                    </button>
-                  );
-                },
-              )}
+            <div>
+              <h2 className="text-lg font-display font-semibold text-[#142B4A]">
+                {lang === 'fr'
+                  ? 'Sélectionnez votre type de compte'
+                  : 'Select your account type'}
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 mt-1">
+                {lang === 'fr'
+                  ? 'Votre tableau de bord sera configuré exclusivement pour ce type de compte.'
+                  : 'Your dashboard will be dedicated exclusively to this account type.'}
+              </p>
             </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {(['professional', 'entrepreneur', 'company'] as const).map((pt) => {
+                const selected = profileTypes.includes(pt);
+                return (
+                  <button
+                    key={pt}
+                    type="button"
+                    onClick={() => selectPrimaryAccountType(pt)}
+                    className={`text-left p-4 rounded-xl border transition-colors ${
+                      selected
+                        ? 'border-[#2563EB] bg-[#2563EB]/5 ring-1 ring-[#2563EB]'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <div className="font-semibold text-sm text-[#142B4A]">
+                      {t.profileTypes[pt]}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <label className="flex items-center gap-2.5 p-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isChurchMember || profileTypes.includes('church_member')}
+                onChange={toggleChurchAffiliation}
+                className="rounded border-slate-300"
+              />
+              <span className="text-sm font-medium text-[#142B4A]">
+                {t.profileTypes.church_member}
+              </span>
+            </label>
 
             {profileTypes.includes('company') && (
               <div>

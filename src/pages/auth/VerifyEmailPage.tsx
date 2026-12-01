@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 export const VerifyEmailPage: React.FC = () => {
-  const { firebaseUser, reloadUser, sendVerificationEmail, signInWithGoogle, signOut } = useAuth();
+  const { firebaseUser, reloadUser, signInWithGoogle, signOut } = useAuth();
   const { lang, t } = useLanguage();
   const navigate = useNavigate();
 
@@ -22,24 +22,10 @@ export const VerifyEmailPage: React.FC = () => {
       } else {
         setStatusMsg(
           lang === 'fr'
-            ? 'Votre adresse n’est pas encore confirmée. Vérifiez votre boîte de réception.'
-            : 'Email is not verified yet. Please check your inbox and spam folder.',
+            ? 'Connectez-vous avec Google pour obtenir une vérification immédiate de votre compte.'
+            : 'Sign in with Google for immediate verified account access.',
         );
       }
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleResend = async () => {
-    setBusy(true);
-    try {
-      await sendVerificationEmail();
-      setStatusMsg(
-        lang === 'fr' ? 'E-mail de confirmation renvoyé.' : 'Verification email resent.',
-      );
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Failed');
     } finally {
       setBusy(false);
     }
@@ -68,30 +54,37 @@ export const VerifyEmailPage: React.FC = () => {
           <button
             type="button"
             disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setStatusMsg('');
+              try {
+                await signInWithGoogle();
+                navigate('/register', { replace: true });
+              } catch (err) {
+                const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+                setStatusMsg(
+                  code === 'auth/popup-closed-by-user'
+                    ? t.auth.popupClosed
+                    : err instanceof Error
+                    ? err.message
+                    : 'Google Sign-In failed',
+                );
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="w-full sm:w-auto px-4 py-2.5 text-sm font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] min-h-[44px]"
+          >
+            {t.auth.googleBtn}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
             onClick={handleCheck}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] min-h-[44px]"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 min-h-[44px]"
           >
             <RefreshCw className="w-4 h-4" />
             {t.auth.checkVerification}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleResend}
-            className="w-full sm:w-auto px-4 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 min-h-[44px]"
-          >
-            {t.auth.resendVerification}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={async () => {
-              await signInWithGoogle();
-              navigate('/register', { replace: true });
-            }}
-            className="w-full sm:w-auto px-4 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg text-[#1D4ED8] hover:bg-slate-50 min-h-[44px]"
-          >
-            {t.auth.googleBtn}
           </button>
           <button
             type="button"

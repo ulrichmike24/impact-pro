@@ -24,7 +24,7 @@ import { formatFirestoreDate } from '../../utils/helpers';
 export const ProApplicationsSavedPage: React.FC<{
   section: 'applications' | 'saved' | 'notifications' | 'analytics' | 'privacy';
 }> = ({ section }) => {
-  const { firebaseUser, userAccount, resetPassword } = useAuth();
+  const { firebaseUser, userAccount } = useAuth();
   const { lang, t } = useLanguage();
 
   const [applications, setApplications] = useState<JobApplication[]>([]);
@@ -232,18 +232,6 @@ export const ProApplicationsSavedPage: React.FC<{
             </div>
 
             <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 pt-2">
-              {firebaseUser?.email && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await resetPassword(firebaseUser.email!);
-                    setStatusMsg(t.auth.resetSent);
-                  }}
-                  className="w-full sm:w-auto min-h-[42px] px-4 py-2 text-xs font-semibold border border-slate-300 text-slate-800 rounded-lg hover:bg-slate-50"
-                >
-                  {lang === 'fr' ? 'Réinitialiser mon mot de passe' : 'Reset password'}
-                </button>
-              )}
               <button
                 type="button"
                 onClick={handleRequestDeletion}

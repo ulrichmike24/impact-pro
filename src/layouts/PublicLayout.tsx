@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 export const PublicLayout: React.FC = () => {
   const { lang, setLang, t } = useLanguage();
-  const { firebaseUser, isEmailVerified, isAdmin, signOut } = useAuth();
+  const { firebaseUser, isEmailVerified, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navLinks = [
@@ -267,11 +267,9 @@ export const PublicLayout: React.FC = () => {
             <Link to="/contact" className="block text-slate-100 hover:text-white hover:underline">
               {t.nav.contact}
             </Link>
-            {isAdmin && (
-              <Link to="/admin" className="block text-[#FCD34D] font-medium hover:underline">
-                {t.nav.admin}
-              </Link>
-            )}
+            <Link to="/admin/login" className="block text-[#FCD34D] font-medium hover:underline">
+              {t.nav.admin}
+            </Link>
           </div>
         </div>
         <div className="border-t border-white/15">

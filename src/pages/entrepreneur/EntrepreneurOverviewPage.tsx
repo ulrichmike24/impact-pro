@@ -53,7 +53,7 @@ export const EntrepreneurOverviewPage: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           <Link
-            to="/dashboard/services"
+            to="/dashboard/entrepreneur/services"
             className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d66]"
           >
             {lang === 'fr' ? 'Gérer mes services' : 'Manage services'}

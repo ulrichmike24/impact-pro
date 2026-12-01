@@ -2,12 +2,25 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
+import {
+  getPrimaryAccountSpace,
+  getPrimaryDashboardPath,
+  type PrimaryAccountSpace,
+} from '../../utils/accountRouting';
 
 export const ProtectedRoute: React.FC<{
   children: React.ReactNode;
   requireAdmin?: boolean;
-}> = ({ children, requireAdmin = false }) => {
-  const { firebaseUser, userAccount, loading, isAdmin, isEmailVerified } = useAuth();
+  allowedSpace?: PrimaryAccountSpace;
+}> = ({ children, requireAdmin = false, allowedSpace }) => {
+  const {
+    firebaseUser,
+    userAccount,
+    loading,
+    isAdmin,
+    isAdminSessionUnlocked,
+    isEmailVerified,
+  } = useAuth();
   const { lang } = useLanguage();
   const location = useLocation();
 
@@ -19,6 +32,13 @@ export const ProtectedRoute: React.FC<{
         </div>
       </div>
     );
+  }
+
+  if (requireAdmin) {
+    if (!firebaseUser || !isEmailVerified || !isAdmin || !isAdminSessionUnlocked) {
+      return <Navigate to="/admin/login" state={{ from: location.pathname }} replace />;
+    }
+    return <>{children}</>;
   }
 
   if (!firebaseUser) {
@@ -44,8 +64,21 @@ export const ProtectedRoute: React.FC<{
     );
   }
 
-  if (requireAdmin && !isAdmin) {
-    return <Navigate to="/dashboard" replace />;
+  if (allowedSpace && !userAccount) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <div className="text-sm text-slate-500">
+          {lang === 'fr' ? 'Chargement de votre espace…' : 'Loading your workspace…'}
+        </div>
+      </div>
+    );
+  }
+
+  if (allowedSpace && userAccount) {
+    const userPrimarySpace = getPrimaryAccountSpace(userAccount.profileTypes);
+    if (userPrimarySpace !== allowedSpace) {
+      return <Navigate to={getPrimaryDashboardPath(userAccount.profileTypes)} replace />;
+    }
   }
 
   return <>{children}</>;

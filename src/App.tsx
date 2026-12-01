@@ -3,9 +3,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { LanguageProvider } from './contexts/LanguageContext';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { PublicLayout } from './layouts/PublicLayout';
@@ -37,6 +38,23 @@ import { ProApplicationsSavedPage } from './pages/professional/ProApplicationsSa
 import { EntrepreneurOverviewPage } from './pages/entrepreneur/EntrepreneurOverviewPage';
 import { CompanyDashboardPage } from './pages/company/CompanyDashboardPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
+import { AdminLoginPage } from './pages/admin/AdminLoginPage';
+
+function AdminSessionAutoLock() {
+  const location = useLocation();
+  const { isAdminSessionUnlocked, lockAdminSession } = useAuth();
+
+  useEffect(() => {
+    if (
+      isAdminSessionUnlocked &&
+      (!location.pathname.startsWith('/admin') || location.pathname === '/admin/login')
+    ) {
+      lockAdminSession();
+    }
+  }, [location.pathname, isAdminSessionUnlocked, lockAdminSession]);
+
+  return null;
+}
 
 export default function App() {
   return (
@@ -44,18 +62,75 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <BrowserRouter>
+            <AdminSessionAutoLock />
             <Routes>
-              {/* Public Portal */}
+              {/* Public Portal & Google-Auth Protected Network */}
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<HomePage />} />
-                <Route path="/professionals" element={<ProfilesDirectoryPage mode="professional" />} />
-                <Route path="/entrepreneurs" element={<ProfilesDirectoryPage mode="entrepreneur" />} />
-                <Route path="/companies" element={<CompaniesDirectoryPage />} />
-                <Route path="/services" element={<ServicesDirectoryPage />} />
-                <Route path="/portfolios" element={<PortfoliosDirectoryPage />} />
-                <Route path="/jobs" element={<JobsDirectoryPage />} />
-                <Route path="/profile/:profileId" element={<ProfileDetailPage />} />
-                <Route path="/company/:companyId" element={<CompanyDetailPage />} />
+                <Route
+                  path="/professionals"
+                  element={
+                    <ProtectedRoute>
+                      <ProfilesDirectoryPage mode="professional" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/entrepreneurs"
+                  element={
+                    <ProtectedRoute>
+                      <ProfilesDirectoryPage mode="entrepreneur" />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/companies"
+                  element={
+                    <ProtectedRoute>
+                      <CompaniesDirectoryPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/services"
+                  element={
+                    <ProtectedRoute>
+                      <ServicesDirectoryPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/portfolios"
+                  element={
+                    <ProtectedRoute>
+                      <PortfoliosDirectoryPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/jobs"
+                  element={
+                    <ProtectedRoute>
+                      <JobsDirectoryPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/profile/:profileId"
+                  element={
+                    <ProtectedRoute>
+                      <ProfileDetailPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/company/:companyId"
+                  element={
+                    <ProtectedRoute>
+                      <CompanyDetailPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/contact" element={<ContactPage />} />
 
@@ -63,13 +138,14 @@ export default function App() {
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register" element={<RegisterOnboardingPage />} />
                 <Route path="/verify-email" element={<VerifyEmailPage />} />
+                <Route path="/admin/login" element={<AdminLoginPage />} />
               </Route>
 
               {/* Professional Dashboard */}
               <Route
                 path="/dashboard"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedSpace="professional">
                     <DashboardLayout activeSpace="professional" />
                   </ProtectedRoute>
                 }
@@ -92,19 +168,26 @@ export default function App() {
               <Route
                 path="/dashboard/entrepreneur"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedSpace="entrepreneur">
                     <DashboardLayout activeSpace="entrepreneur" />
                   </ProtectedRoute>
                 }
               >
                 <Route index element={<EntrepreneurOverviewPage />} />
+                <Route path="profile" element={<ProProfileEditPage />} />
+                <Route path="services" element={<ProPortfolioServicesPage mode="services" />} />
+                <Route path="portfolio" element={<ProPortfolioServicesPage mode="portfolio" />} />
+                <Route path="saved" element={<ProApplicationsSavedPage section="saved" />} />
+                <Route path="analytics" element={<ProApplicationsSavedPage section="analytics" />} />
+                <Route path="notifications" element={<ProApplicationsSavedPage section="notifications" />} />
+                <Route path="privacy" element={<ProApplicationsSavedPage section="privacy" />} />
               </Route>
 
               {/* Company Space */}
               <Route
                 path="/dashboard/company"
                 element={
-                  <ProtectedRoute>
+                  <ProtectedRoute allowedSpace="company">
                     <DashboardLayout activeSpace="company" />
                   </ProtectedRoute>
                 }
@@ -115,6 +198,7 @@ export default function App() {
                 <Route path="jobs" element={<CompanyDashboardPage section="jobs" />} />
                 <Route path="jobs/new" element={<CompanyDashboardPage section="new_job" />} />
                 <Route path="applications" element={<CompanyDashboardPage section="applications" />} />
+                <Route path="notifications" element={<ProApplicationsSavedPage section="notifications" />} />
               </Route>
 
               {/* Super Admin Space */}

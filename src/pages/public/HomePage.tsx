@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, ArrowRight, CheckCircle2, MapPin, Briefcase, Building2, FolderKanban } from 'lucide-react';
+import { Search, ArrowRight, CheckCircle2, MapPin, Briefcase, Building2, FolderKanban, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchPublicProfiles, fetchPublicProjects } from '../../services/profiles/profileService';
@@ -12,7 +12,7 @@ import { SafeImage } from '../../components/common/SafeImage';
 
 export const HomePage: React.FC = () => {
   const { lang, setLang, t } = useLanguage();
-  const { firebaseUser, isAdmin } = useAuth();
+  const { firebaseUser, isEmailVerified, isAdmin, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -22,11 +22,17 @@ export const HomePage: React.FC = () => {
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [skills, setSkills] = useState<SkillTaxonomyItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+
+  const isAuthenticated = Boolean(firebaseUser && isEmailVerified);
 
   const loadData = async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [profs, comps, jbs, projs, cats, sks] = await Promise.all([
         fetchPublicProfiles({ maxResults: 12 }),
@@ -42,14 +48,44 @@ export const HomePage: React.FC = () => {
       setProjects(projs);
       setCategories(cats);
       setSkills(sks);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    void loadData();
-  }, []);
+    if (isAuthenticated) {
+      void loadData();
+    } else {
+      setLoading(false);
+      setLoadError(false);
+      setProfiles([]);
+      setCompanies([]);
+      setJobs([]);
+      setProjects([]);
+      setCategories([]);
+      setSkills([]);
+    }
+  }, [isAuthenticated]);
+
+  const handleGoogleAccess = async () => {
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'auth/popup-closed-by-user') {
+        setAuthError(t.auth.popupClosed);
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -70,7 +106,7 @@ export const HomePage: React.FC = () => {
 
   const featuredPros = profiles.filter((p) => p.profileTypes?.includes('professional')).slice(0, 3);
   const featuredEntrepreneurs = profiles.filter((p) => p.profileTypes?.includes('entrepreneur')).slice(0, 3);
-  const isCatalogEmpty = !loading && profiles.length === 0 && companies.length === 0 && jobs.length === 0;
+  const isCatalogEmpty = !loading && !loadError && profiles.length === 0 && companies.length === 0 && jobs.length === 0;
 
   return (
     <div>
@@ -193,37 +229,101 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Empty Catalog Banner if DB not yet seeded */}
-      {isCatalogEmpty && (
-        <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <p className="text-sm text-slate-700 max-w-2xl">{t.home.emptyCatalogNote}</p>
-            <div className="flex items-center gap-3 shrink-0">
-              {isAdmin ? (
-                <button
-                  type="button"
-                  onClick={handleSeed}
-                  disabled={seeding}
-                  className="px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] disabled:opacity-60 whitespace-nowrap"
-                >
-                  {seeding
-                    ? t.common.loading
-                    : lang === 'fr'
-                    ? 'Initialiser le catalogue'
-                    : 'Initialize Starter Catalog'}
-                </button>
-              ) : (
-                <Link
-                  to="/register"
-                  className="px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] whitespace-nowrap"
-                >
-                  {t.hero.ctaPrimary}
-                </Link>
+      {!isAuthenticated ? (
+        <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-2.5 max-w-2xl">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#142B4A] bg-slate-100 px-3 py-1.5 rounded-lg">
+                <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" />
+                {lang === 'fr' ? 'Plateforme protégée par Google Auth' : 'Protected by Google Authentication'}
+              </div>
+              <h2 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A]">
+                {lang === 'fr'
+                  ? 'Connectez-vous avec Google pour accéder au réseau Impact Connect'
+                  : 'Sign in with Google to access the Impact Connect network'}
+              </h2>
+              <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
+                {lang === 'fr'
+                  ? 'Pour protéger les données des membres, des entreprises, des services et des offres d’emploi contre toute intrusion, l’accès aux répertoires nécessite une session Google vérifiée.'
+                  : 'To protect member profiles, companies, services, and job listings against unauthorized access, viewing directories requires verified Google Authentication.'}
+              </p>
+              {authError && (
+                <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                  {authError}
+                </div>
               )}
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={handleGoogleAccess}
+                disabled={authBusy}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors disabled:opacity-60 min-h-[46px] whitespace-nowrap"
+              >
+                {authBusy ? t.common.loading : t.auth.googleBtn}
+              </button>
+              <Link
+                to="/register"
+                className="inline-flex items-center justify-center px-5 py-3 text-sm font-semibold text-[#142B4A] border border-slate-300 bg-white hover:bg-slate-50 rounded-lg transition-colors min-h-[46px] whitespace-nowrap"
+              >
+                {t.nav.register}
+              </Link>
             </div>
           </div>
         </section>
-      )}
+      ) : (
+        <>
+          {/* Connection Error Banner */}
+          {loadError && (
+            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <p className="text-sm font-medium text-amber-950 max-w-2xl">
+                  {lang === 'fr'
+                    ? 'Connexion au serveur de données momentanément interrompue. Vérifiez votre connexion Internet et réessayez.'
+                    : 'Connection to the data server was temporarily interrupted. Please check your internet connection and retry.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  className="px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] whitespace-nowrap shrink-0"
+                >
+                  {lang === 'fr' ? 'Réessayer' : 'Retry'}
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* Empty Catalog Banner if DB not yet seeded */}
+          {isCatalogEmpty && (
+            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
+              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <p className="text-sm text-slate-700 max-w-2xl">{t.home.emptyCatalogNote}</p>
+                <div className="flex items-center gap-3 shrink-0">
+                  {isAdmin ? (
+                    <button
+                      type="button"
+                      onClick={handleSeed}
+                      disabled={seeding}
+                      className="px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {seeding
+                        ? t.common.loading
+                        : lang === 'fr'
+                        ? 'Initialiser le catalogue'
+                        : 'Initialize Starter Catalog'}
+                    </button>
+                  ) : (
+                    <Link
+                      to="/register"
+                      className="px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] whitespace-nowrap"
+                    >
+                      {t.hero.ctaPrimary}
+                    </Link>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
 
       {/* Featured Professionals */}
       <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
@@ -525,6 +625,8 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         </section>
+      )}
+        </>
       )}
 
       {/* How It Works */}

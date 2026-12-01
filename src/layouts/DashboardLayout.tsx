@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -31,10 +31,18 @@ export type DashboardSpace = 'professional' | 'entrepreneur' | 'company' | 'admi
 export const DashboardLayout: React.FC<{
   activeSpace: DashboardSpace;
 }> = ({ activeSpace }) => {
-  const { userAccount, firebaseUser, isAdmin, signOut } = useAuth();
+  const { userAccount, firebaseUser, lockAdminSession, signOut } = useAuth();
   const { lang, setLang, t } = useLanguage();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (activeSpace === 'admin') {
+        lockAdminSession();
+      }
+    };
+  }, [activeSpace, lockAdminSession]);
 
   const proItems = [
     { to: '/dashboard', label: t.dashboard.overview, icon: LayoutDashboard, end: true },
@@ -53,13 +61,13 @@ export const DashboardLayout: React.FC<{
 
   const entrepreneurItems = [
     { to: '/dashboard/entrepreneur', label: t.dashboard.overview, icon: LayoutDashboard, end: true },
-    { to: '/dashboard/profile', label: t.dashboard.businessProfile, icon: User },
-    { to: '/dashboard/services', label: t.dashboard.services, icon: Wrench },
-    { to: '/dashboard/portfolio', label: t.dashboard.portfolio, icon: FolderKanban },
-    { to: '/dashboard/saved', label: t.dashboard.savedProfiles, icon: Bookmark },
-    { to: '/dashboard/analytics', label: t.dashboard.analytics, icon: BarChart3 },
-    { to: '/dashboard/notifications', label: t.dashboard.notifications, icon: Bell },
-    { to: '/dashboard/privacy', label: t.dashboard.privacy, icon: Settings },
+    { to: '/dashboard/entrepreneur/profile', label: t.dashboard.businessProfile, icon: User },
+    { to: '/dashboard/entrepreneur/services', label: t.dashboard.services, icon: Wrench },
+    { to: '/dashboard/entrepreneur/portfolio', label: t.dashboard.portfolio, icon: FolderKanban },
+    { to: '/dashboard/entrepreneur/saved', label: t.dashboard.savedProfiles, icon: Bookmark },
+    { to: '/dashboard/entrepreneur/analytics', label: t.dashboard.analytics, icon: BarChart3 },
+    { to: '/dashboard/entrepreneur/notifications', label: t.dashboard.notifications, icon: Bell },
+    { to: '/dashboard/entrepreneur/privacy', label: t.dashboard.privacy, icon: Settings },
   ];
 
   const companyItems = [
@@ -70,7 +78,7 @@ export const DashboardLayout: React.FC<{
     { to: '/dashboard/company/jobs', label: t.dashboard.manageJobs, icon: Briefcase },
     { to: '/dashboard/company/applications', label: t.dashboard.companyApps, icon: FileText },
     { to: '/professionals', label: t.dashboard.discoverPros, icon: User },
-    { to: '/dashboard/notifications', label: t.dashboard.notifications, icon: Bell },
+    { to: '/dashboard/company/notifications', label: t.dashboard.notifications, icon: Bell },
   ];
 
   const adminItems = [
@@ -134,54 +142,15 @@ export const DashboardLayout: React.FC<{
           </button>
         </div>
 
-        {/* Space Switcher */}
-        <div className="px-4 py-3 border-b border-white/15 space-y-1.5">
-          <div className="text-xs font-medium text-slate-200 px-1">
-            {lang === 'fr' ? 'Espace actif' : 'Active workspace'}
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            <Link
-              to="/dashboard"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium text-center whitespace-nowrap truncate ${
-                activeSpace === 'professional'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              {lang === 'fr' ? 'Professionnel' : 'Professional'}
-            </Link>
-            <Link
-              to="/dashboard/entrepreneur"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium text-center whitespace-nowrap truncate ${
-                activeSpace === 'entrepreneur'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              Entrepreneur
-            </Link>
-            <Link
-              to="/dashboard/company"
-              className={`px-2.5 py-1.5 rounded-md text-xs font-medium text-center whitespace-nowrap truncate ${
-                activeSpace === 'company'
-                  ? 'bg-[#2563EB] text-white'
-                  : 'bg-white/5 text-slate-300 hover:bg-white/10'
-              }`}
-            >
-              {lang === 'fr' ? 'Entreprise' : 'Company'}
-            </Link>
-            {isAdmin && (
-              <Link
-                to="/admin"
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium text-center whitespace-nowrap truncate ${
-                  activeSpace === 'admin'
-                    ? 'bg-[#D4A64A] text-[#142B4A] font-semibold'
-                    : 'bg-white/5 text-[#D4A64A] hover:bg-white/10'
-                }`}
-              >
-                Super Admin
-              </Link>
-            )}
+        <div className="px-4 py-3 border-b border-white/15">
+          <div className="text-xs font-semibold text-[#FCD34D] tracking-wide">
+            {activeSpace === 'admin'
+              ? t.dashboard.adminSpace
+              : activeSpace === 'company'
+              ? t.dashboard.companySpace
+              : activeSpace === 'entrepreneur'
+              ? t.dashboard.entrepreneurSpace
+              : t.dashboard.proSpace}
           </div>
         </div>
 
@@ -213,6 +182,19 @@ export const DashboardLayout: React.FC<{
           <div className="text-xs font-medium text-slate-100 truncate">
             {userAccount ? `${userAccount.firstName} ${userAccount.lastName}` : firebaseUser?.email}
           </div>
+          {activeSpace === 'admin' && (
+            <button
+              type="button"
+              onClick={() => {
+                lockAdminSession();
+                navigate('/');
+              }}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#142B4A] bg-[#FCD34D] hover:bg-[#fbbf24] rounded-md"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              {lang === 'fr' ? 'Verrouiller Super Admin' : 'Lock Super Admin'}
+            </button>
+          )}
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"

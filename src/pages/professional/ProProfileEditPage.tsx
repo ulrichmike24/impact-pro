@@ -217,8 +217,8 @@ export const ProProfileEditPage: React.FC = () => {
           contactVisibility,
           portfolioVisibility,
           availabilityVisibility,
-          publicEmail: contactVisibility === 'public' ? publicEmail : '',
-          publicPhone: contactVisibility === 'public' ? publicPhone : '',
+          publicEmail: contactVisibility === 'public' ? publicEmail.trim() : '',
+          publicPhone: contactVisibility === 'public' ? publicPhone.trim() : '',
           status,
           completionScore,
         },
@@ -322,23 +322,28 @@ export const ProProfileEditPage: React.FC = () => {
           <label className="block text-xs font-semibold text-slate-800 mb-2">
             {t.directories.profileType}
           </label>
-          <div className="flex flex-wrap gap-2">
-            {(['professional', 'entrepreneur', 'company', 'church_member'] as ProfileType[]).map(
-              (pt) => (
-                <button
+          <div className="flex flex-wrap items-center gap-2">
+            {profileTypes
+              .filter((pt) => pt !== 'church_member')
+              .map((pt) => (
+                <span
                   key={pt}
-                  type="button"
-                  onClick={() => toggleType(pt)}
-                  className={`px-3 py-2 text-xs font-semibold rounded-lg border min-h-[38px] ${
-                    profileTypes.includes(pt)
-                      ? 'bg-[#142B4A] text-white border-[#142B4A]'
-                      : 'bg-white text-slate-800 border-slate-300'
-                  }`}
+                  className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#142B4A] text-white"
                 >
                   {t.profileTypes[pt]}
-                </button>
-              ),
-            )}
+                </span>
+              ))}
+            <button
+              type="button"
+              onClick={() => toggleType('church_member')}
+              className={`px-3 py-2 text-xs font-semibold rounded-lg border min-h-[38px] ${
+                profileTypes.includes('church_member')
+                  ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                  : 'bg-white text-slate-800 border-slate-300'
+              }`}
+            >
+              {t.profileTypes.church_member}
+            </button>
           </div>
         </div>
 
@@ -521,6 +526,33 @@ export const ProProfileEditPage: React.FC = () => {
             </select>
           </div>
         </div>
+
+        {contactVisibility === 'public' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-800 mb-1">
+                {lang === 'fr' ? 'E-mail professionnel public' : 'Public contact email'}
+              </label>
+              <input
+                type="email"
+                value={publicEmail}
+                onChange={(e) => setPublicEmail(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-800 mb-1">
+                {lang === 'fr' ? 'Téléphone professionnel public' : 'Public contact phone'}
+              </label>
+              <input
+                type="tel"
+                value={publicPhone}
+                onChange={(e) => setPublicPhone(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg"
+              />
+            </div>
+          </div>
+        )}
 
         <label className="flex items-center gap-2.5 text-sm font-medium text-slate-800 cursor-pointer">
           <input

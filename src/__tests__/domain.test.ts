@@ -28,6 +28,19 @@ import {
   isPathInSpace,
 } from '../utils/accountRouting';
 import { hashAdminPassphrase, verifyAdminPassphrase } from '../utils/adminCrypto';
+import { evaluatePasswordStrength } from '../services/auth/jwtAuthService';
+import {
+  consumeRecoveryCode,
+  generateRecoveryCodes,
+  generateTotpSetup,
+  hashPassword,
+  signAuthToken,
+  validateStrongPassword,
+  verifyAuthToken,
+  verifyPassword,
+  verifyTotpCode,
+} from '../../server/authCrypto';
+import * as OTPAuth from 'otpauth';
 
 describe('AlliancePro Validation & Domain Helpers', () => {
   it('validates profile schema and rejects invalid fields', () => {
@@ -436,5 +449,57 @@ describe('AlliancePro Validation & Domain Helpers', () => {
         sealedA.accessIterations,
       ),
     ).resolves.toBe(false);
+  });
+
+  it('enforces strong password rules, scrypt hashing, TOTP 2FA, recovery codes, and HS256 JWT verification', async () => {
+    expect(validateStrongPassword('weak').valid).toBe(false);
+    expect(validateStrongPassword('OnlyLettersHere').valid).toBe(false);
+    expect(validateStrongPassword('StrongPass#2026').valid).toBe(true);
+    expect(evaluatePasswordStrength('StrongPass#2026').valid).toBe(true);
+
+    const hashedA = hashPassword('StrongPass#2026');
+    const hashedB = hashPassword('StrongPass#2026');
+    expect(hashedA.salt).not.toBe(hashedB.salt);
+    expect(hashedA.hash).not.toBe(hashedB.hash);
+    expect(verifyPassword('StrongPass#2026', hashedA.salt, hashedA.hash)).toBe(true);
+    expect(verifyPassword('WrongPass#2026', hashedA.salt, hashedA.hash)).toBe(false);
+
+    const setup = await generateTotpSetup('member@impactconnect.org');
+    expect(setup.qrCodeDataUrl.startsWith('data:image/png;base64,')).toBe(true);
+    const liveTotp = new OTPAuth.TOTP({
+      issuer: 'Impact Connect',
+      algorithm: 'SHA1',
+      digits: 6,
+      period: 30,
+      secret: OTPAuth.Secret.fromBase32(setup.secretBase32),
+    });
+    const currentCode = liveTotp.generate();
+    expect(verifyTotpCode(setup.secretBase32, currentCode)).toBe(true);
+    expect(verifyTotpCode(setup.secretBase32, '000000')).toBe(false);
+
+    const rec = generateRecoveryCodes(4);
+    expect(rec.plainCodes).toHaveLength(4);
+    const consumed = consumeRecoveryCode(rec.plainCodes[0], rec.hashedCodes);
+    expect(consumed.matched).toBe(true);
+    expect(consumed.remainingHashes).toHaveLength(3);
+    expect(consumeRecoveryCode(rec.plainCodes[0], consumed.remainingHashes).matched).toBe(false);
+
+    const sessionJwt = signAuthToken(
+      {
+        sub: 'usr_123',
+        email: 'member@impactconnect.org',
+        firstName: 'Jean',
+        lastName: 'Mbarga',
+        purpose: 'session',
+        tokenVersion: 1,
+        amr: ['pwd', 'otp'],
+        googleLinked: false,
+      },
+      300,
+    );
+    const verified = verifyAuthToken(sessionJwt, 'session');
+    expect(verified.sub).toBe('usr_123');
+    expect(() => verifyAuthToken(sessionJwt, '2fa_setup')).toThrow();
+    expect(() => verifyAuthToken(`${sessionJwt}tamper`, 'session')).toThrow();
   });
 });

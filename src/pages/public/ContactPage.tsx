@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
@@ -6,7 +7,7 @@ import { contactSchema } from '../../schemas/validation';
 import { submitContactMessage } from '../../services/admin/adminService';
 
 export const ContactPage: React.FC = () => {
-  const { firebaseUser, isEmailVerified, signInWithGoogle } = useAuth();
+  const { firebaseUser, jwtUser, isEmailVerified, linkGoogleToCurrentJwt, signInWithLinkedGoogle } = useAuth();
   const { lang, t } = useLanguage();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -23,15 +24,36 @@ export const ContactPage: React.FC = () => {
     setError('');
     setAuthBusy(true);
     try {
-      const user = await signInWithGoogle();
-      if (!name && user.displayName) setName(user.displayName);
-      if (!email && user.email) setEmail(user.email);
+      if (jwtUser) {
+        const res = await linkGoogleToCurrentJwt();
+        if (!name && res.firebaseUser.displayName) setName(res.firebaseUser.displayName);
+        if (!email && res.firebaseUser.email) setEmail(res.firebaseUser.email);
+      } else {
+        const res = await signInWithLinkedGoogle();
+        if (res.status === 'authenticated') {
+          if (!name && res.firebaseUser.displayName) setName(res.firebaseUser.displayName);
+          if (!email && res.firebaseUser.email) setEmail(res.firebaseUser.email);
+        } else {
+          setError(
+            lang === 'fr'
+              ? 'Veuillez finaliser la vérification 2FA sur la page de connexion.'
+              : 'Please complete 2FA verification on the sign-in page.',
+          );
+        }
+      }
     } catch (err) {
       const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      const msg = err instanceof Error ? err.message : '';
       if (code === 'auth/popup-closed-by-user') {
         setError(t.auth.popupClosed);
+      } else if (msg === 'ACCOUNT_CREATION_REQUIRED') {
+        setError(
+          lang === 'fr'
+            ? 'Créez d’abord un compte (e-mail, mot de passe fort et 2FA) avant d’utiliser Google.'
+            : 'Please create an account (email, strong password, and 2FA) first before using Google.',
+        );
       } else {
-        setError(err instanceof Error ? err.message : 'Google Sign-In failed');
+        setError(msg || 'Google Sign-In failed');
       }
     } finally {
       setAuthBusy(false);
@@ -78,22 +100,45 @@ export const ContactPage: React.FC = () => {
           <div className="space-y-4">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#142B4A] bg-slate-100 px-3 py-1.5 rounded-lg">
               <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" />
-              {lang === 'fr' ? 'Accès protégé par Google Auth' : 'Protected by Google Auth'}
+              {lang === 'fr' ? 'Accès protégé JWT + 2FA + Google' : 'Protected by JWT + 2FA + Google'}
             </div>
             <p className="text-sm text-slate-700 leading-relaxed">
-              {lang === 'fr'
-                ? 'Authentifiez-vous avec Google avant d’envoyer un message à l’équipe Impact Connect.'
-                : 'Authenticate with Google before sending a message to the Impact Connect team.'}
+              {jwtUser
+                ? lang === 'fr'
+                  ? 'Liez votre compte Google pour envoyer votre message de façon authentifiée.'
+                  : 'Link your Google account to submit an authenticated message.'
+                : lang === 'fr'
+                ? 'Connectez-vous ou créez un compte sécurisé (e-mail, mot de passe et 2FA) avant d’écrire à l’équipe.'
+                : 'Sign in or create a secured account (email, password, and 2FA) before contacting the team.'}
             </p>
             {error && <div className="text-xs font-medium text-red-700">{error}</div>}
-            <button
-              type="button"
-              onClick={handleGoogleAuth}
-              disabled={authBusy}
-              className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg disabled:opacity-60 min-h-[44px]"
-            >
-              {authBusy ? t.common.loading : t.auth.googleBtn}
-            </button>
+            <div className="flex flex-wrap gap-3">
+              {jwtUser ? (
+                <button
+                  type="button"
+                  onClick={handleGoogleAuth}
+                  disabled={authBusy}
+                  className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg disabled:opacity-60 min-h-[44px]"
+                >
+                  {authBusy ? t.common.loading : t.auth.googleBtn}
+                </button>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg min-h-[44px]"
+                  >
+                    {t.nav.login}
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold text-[#142B4A] border border-slate-300 rounded-lg hover:bg-slate-50 min-h-[44px]"
+                  >
+                    {t.nav.register}
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
         ) : sent ? (
           <div className="flex items-center gap-3 text-emerald-800 text-sm font-medium">

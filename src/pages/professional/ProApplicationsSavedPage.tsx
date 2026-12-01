@@ -24,7 +24,7 @@ import { formatFirestoreDate } from '../../utils/helpers';
 export const ProApplicationsSavedPage: React.FC<{
   section: 'applications' | 'saved' | 'notifications' | 'analytics' | 'privacy';
 }> = ({ section }) => {
-  const { firebaseUser, userAccount } = useAuth();
+  const { firebaseUser, userAccount, jwtUser } = useAuth();
   const { lang, t } = useLanguage();
 
   const [applications, setApplications] = useState<JobApplication[]>([]);
@@ -220,14 +220,38 @@ export const ProApplicationsSavedPage: React.FC<{
         <>
           <h1 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A]">{t.dashboard.privacy}</h1>
           <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5">
-            <div className="text-sm text-slate-800 space-y-1.5 break-all">
+            <div className="text-sm text-slate-800 space-y-2 break-all">
               <div>
                 <strong className="text-[#0F172A]">{t.auth.email} : </strong>
-                {userAccount?.email || firebaseUser?.email}
+                {jwtUser?.email || userAccount?.email || firebaseUser?.email}
               </div>
               <div>
                 <strong className="text-[#0F172A]">{t.common.status} : </strong>
                 {userAccount?.accountStatus || 'active'}
+              </div>
+              <div>
+                <strong className="text-[#0F172A]">
+                  {lang === 'fr' ? 'Sécurité JWT + 2FA (TOTP) : ' : 'JWT + 2FA (TOTP) Security: '}
+                </strong>
+                {jwtUser?.twoFactorEnabled
+                  ? lang === 'fr'
+                    ? 'Activée (jeton JWT HS256 en mémoire)'
+                    : 'Active (in-memory HS256 JWT)'
+                  : lang === 'fr'
+                  ? 'Session Google vérifiée'
+                  : 'Verified Google session'}
+              </div>
+              <div>
+                <strong className="text-[#0F172A]">
+                  {lang === 'fr' ? 'Liaison Google : ' : 'Google Link: '}
+                </strong>
+                {jwtUser?.googleLinked || firebaseUser?.emailVerified
+                  ? lang === 'fr'
+                    ? `Lié (${jwtUser?.googleEmail || firebaseUser?.email})`
+                    : `Linked (${jwtUser?.googleEmail || firebaseUser?.email})`
+                  : lang === 'fr'
+                  ? 'Non lié'
+                  : 'Not linked'}
               </div>
             </div>
 

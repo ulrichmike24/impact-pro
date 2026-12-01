@@ -19,16 +19,45 @@ import { auth, db, handleFirestoreError, OperationType } from '../services/fireb
 import type { UserAccount, LanguageCode, ProfileType } from '../types/domain';
 import { BOOTSTRAP_ADMIN_EMAIL } from '../utils/i18n';
 import { hashAdminPassphrase, verifyAdminPassphrase } from '../utils/adminCrypto';
+import {
+  linkGoogleToJwtAccount,
+  loginWithLinkedGoogle,
+  loginWithPassword,
+  logoutJwtSession,
+  registerWithPassword,
+  verify2FACode,
+  verify2FASetup,
+  type JwtAuthUser,
+  type LoginJwtResponse,
+  type RegisterJwtResponse,
+} from '../services/auth/jwtAuthService';
 
 interface AuthContextValue {
   firebaseUser: User | null;
   userAccount: UserAccount | null;
+  jwtUser: JwtAuthUser | null;
   loading: boolean;
   isAdmin: boolean;
   isAdminSessionUnlocked: boolean;
   adminCredentialConfigured: boolean | null;
   isEmailVerified: boolean;
   signInWithGoogle: () => Promise<User>;
+  registerJwtAccount: (input: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone?: string;
+    password: string;
+    termsAccepted: true;
+  }) => Promise<RegisterJwtResponse>;
+  verifyJwt2FASetup: (input: { setupToken: string; code: string }) => Promise<JwtAuthUser>;
+  loginJwtAccount: (input: { email: string; password: string }) => Promise<LoginJwtResponse>;
+  verifyJwt2FAChallenge: (input: { challengeToken: string; code: string }) => Promise<JwtAuthUser>;
+  linkGoogleToCurrentJwt: () => Promise<{ firebaseUser: User; jwtUser: JwtAuthUser }>;
+  signInWithLinkedGoogle: () => Promise<
+    | { status: 'authenticated'; firebaseUser: User; jwtUser: JwtAuthUser }
+    | { status: 'requires_2fa'; challengeToken: string; email: string; firstName: string }
+  >;
   reloadUser: () => Promise<boolean>;
   signOut: () => Promise<void>;
   verifyAndUnlockAdmin: (params: { email: string; password: string }) => Promise<void>;
@@ -46,6 +75,7 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userAccount, setUserAccount] = useState<UserAccount | null>(null);
+  const [jwtUser, setJwtUser] = useState<JwtAuthUser | null>(null);
   const [isAdminDoc, setIsAdminDoc] = useState(false);
   const [adminDocData, setAdminDocData] = useState<{
     accessHash?: string;
@@ -217,6 +247,92 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return cred.user;
   };
 
+  const registerJwtAccount = async (input: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone?: string;
+    password: string;
+    termsAccepted: true;
+  }) => {
+    return registerWithPassword(input);
+  };
+
+  const verifyJwt2FASetup = async (input: { setupToken: string; code: string }) => {
+    const session = await verify2FASetup(input);
+    setJwtUser(session.user);
+    return session.user;
+  };
+
+  const loginJwtAccount = async (input: { email: string; password: string }) => {
+    return loginWithPassword(input);
+  };
+
+  const verifyJwt2FAChallenge = async (input: { challengeToken: string; code: string }) => {
+    const session = await verify2FACode(input);
+    setJwtUser(session.user);
+    return session.user;
+  };
+
+  const linkGoogleToCurrentJwt = async () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await signInWithPopup(auth, provider);
+    try {
+      const idToken = await cred.user.getIdToken();
+      const linked = await linkGoogleToJwtAccount(idToken);
+      setJwtUser(linked.user);
+      if (cred.user.emailVerified) {
+        await ensureUserAccountDoc(cred.user, {
+          firstName: linked.user.firstName,
+          lastName: linked.user.lastName,
+          phone: linked.user.phone,
+        });
+      }
+      return { firebaseUser: cred.user, jwtUser: linked.user };
+    } catch (error) {
+      await firebaseSignOut(auth);
+      throw error;
+    }
+  };
+
+  const signInWithLinkedGoogle = async (): Promise<
+    | { status: 'authenticated'; firebaseUser: User; jwtUser: JwtAuthUser }
+    | { status: 'requires_2fa'; challengeToken: string; email: string; firstName: string }
+  > => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await signInWithPopup(auth, provider);
+    try {
+      const idToken = await cred.user.getIdToken();
+      const res = await loginWithLinkedGoogle(idToken);
+      if ('requires2FA' in res) {
+        return {
+          status: 'requires_2fa',
+          challengeToken: res.challengeToken,
+          email: res.user.email,
+          firstName: res.user.firstName,
+        };
+      }
+      setJwtUser(res.user);
+      if (cred.user.emailVerified) {
+        await ensureUserAccountDoc(cred.user, {
+          firstName: res.user.firstName,
+          lastName: res.user.lastName,
+          phone: res.user.phone,
+        });
+      }
+      return {
+        status: 'authenticated',
+        firebaseUser: cred.user,
+        jwtUser: res.user,
+      };
+    } catch (error) {
+      await firebaseSignOut(auth);
+      throw error;
+    }
+  };
+
   const reloadUser = async () => {
     if (!auth.currentUser) return false;
     await auth.currentUser.reload();
@@ -234,7 +350,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     setAdminUnlockedUid(null);
-    await firebaseSignOut(auth);
+    setJwtUser(null);
+    await Promise.allSettled([logoutJwtSession(), firebaseSignOut(auth)]);
   };
 
   const lockAdminSession = useCallback(() => {
@@ -380,12 +497,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         firebaseUser,
         userAccount,
+        jwtUser,
         loading,
         isAdmin,
         isAdminSessionUnlocked,
         adminCredentialConfigured,
         isEmailVerified,
         signInWithGoogle,
+        registerJwtAccount,
+        verifyJwt2FASetup,
+        loginJwtAccount,
+        verifyJwt2FAChallenge,
+        linkGoogleToCurrentJwt,
+        signInWithLinkedGoogle,
         reloadUser,
         signOut,
         verifyAndUnlockAdmin,

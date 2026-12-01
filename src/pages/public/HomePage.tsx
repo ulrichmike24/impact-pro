@@ -12,7 +12,14 @@ import { SafeImage } from '../../components/common/SafeImage';
 
 export const HomePage: React.FC = () => {
   const { lang, setLang, t } = useLanguage();
-  const { firebaseUser, isEmailVerified, isAdmin, signInWithGoogle } = useAuth();
+  const {
+    firebaseUser,
+    jwtUser,
+    isEmailVerified,
+    isAdmin,
+    linkGoogleToCurrentJwt,
+    signInWithLinkedGoogle,
+  } = useAuth();
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,13 +81,27 @@ export const HomePage: React.FC = () => {
     setAuthError('');
     setAuthBusy(true);
     try {
-      await signInWithGoogle();
+      if (jwtUser) {
+        await linkGoogleToCurrentJwt();
+      } else {
+        const res = await signInWithLinkedGoogle();
+        if (res.status === 'requires_2fa') {
+          navigate('/login');
+        }
+      }
     } catch (err) {
       const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      const msg = err instanceof Error ? err.message : '';
       if (code === 'auth/popup-closed-by-user') {
         setAuthError(t.auth.popupClosed);
+      } else if (msg === 'ACCOUNT_CREATION_REQUIRED') {
+        setAuthError(
+          lang === 'fr'
+            ? 'Veuillez d’abord créer votre compte (e-mail, mot de passe fort et 2FA) avant de continuer avec Google.'
+            : 'Please create your account (email, strong password, and 2FA) first before continuing with Google.',
+        );
       } else {
-        setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed');
+        setAuthError(msg || 'Google Sign-In failed');
       }
     } finally {
       setAuthBusy(false);
@@ -235,17 +256,27 @@ export const HomePage: React.FC = () => {
             <div className="space-y-2.5 max-w-2xl">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#142B4A] bg-slate-100 px-3 py-1.5 rounded-lg">
                 <ShieldCheck className="w-4 h-4 text-[#1D4ED8]" />
-                {lang === 'fr' ? 'Plateforme protégée par Google Auth' : 'Protected by Google Authentication'}
+                {lang === 'fr'
+                  ? 'Sécurité renforcée : Mot de passe + 2FA JWT + Google Auth'
+                  : 'Strong Security: Password + 2FA JWT + Google Auth'}
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A]">
-                {lang === 'fr'
-                  ? 'Connectez-vous avec Google pour accéder au réseau Impact Connect'
-                  : 'Sign in with Google to access the Impact Connect network'}
+                {jwtUser
+                  ? lang === 'fr'
+                    ? 'Liez votre compte Google pour ouvrir les répertoires'
+                    : 'Link your Google account to unlock directories'
+                  : lang === 'fr'
+                  ? 'Créez votre compte sécurisé ou connectez-vous pour accéder au réseau'
+                  : 'Create your secured account or sign in to access the network'}
               </h2>
               <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
-                {lang === 'fr'
-                  ? 'Pour protéger les données des membres, des entreprises, des services et des offres d’emploi contre toute intrusion, l’accès aux répertoires nécessite une session Google vérifiée.'
-                  : 'To protect member profiles, companies, services, and job listings against unauthorized access, viewing directories requires verified Google Authentication.'}
+                {jwtUser
+                  ? lang === 'fr'
+                    ? `Session JWT + 2FA active (${jwtUser.email}). Cliquez sur « Continuer avec Google » pour charger les données Cloud Firestore.`
+                    : `JWT + 2FA session active (${jwtUser.email}). Click "Continue with Google" to load Cloud Firestore directories.`
+                  : lang === 'fr'
+                  ? 'Chaque utilisateur crée d’abord son compte protégé par mot de passe fort et double authentification 2FA (JWT), puis peut choisir de continuer avec Google.'
+                  : 'Each user first creates an account secured by strong password and 2FA (JWT), and can then choose to continue with Google.'}
               </p>
               {authError && (
                 <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
@@ -254,20 +285,31 @@ export const HomePage: React.FC = () => {
               )}
             </div>
             <div className="flex flex-col sm:flex-row gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={handleGoogleAccess}
-                disabled={authBusy}
-                className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors disabled:opacity-60 min-h-[46px] whitespace-nowrap"
-              >
-                {authBusy ? t.common.loading : t.auth.googleBtn}
-              </button>
-              <Link
-                to="/register"
-                className="inline-flex items-center justify-center px-5 py-3 text-sm font-semibold text-[#142B4A] border border-slate-300 bg-white hover:bg-slate-50 rounded-lg transition-colors min-h-[46px] whitespace-nowrap"
-              >
-                {t.nav.register}
-              </Link>
+              {jwtUser ? (
+                <button
+                  type="button"
+                  onClick={handleGoogleAccess}
+                  disabled={authBusy}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors disabled:opacity-60 min-h-[46px] whitespace-nowrap"
+                >
+                  {authBusy ? t.common.loading : t.auth.googleBtn}
+                </button>
+              ) : (
+                <>
+                  <Link
+                    to="/login"
+                    className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors min-h-[46px] whitespace-nowrap"
+                  >
+                    {t.nav.login}
+                  </Link>
+                  <Link
+                    to="/register"
+                    className="inline-flex items-center justify-center px-5 py-3 text-sm font-semibold text-[#142B4A] border border-slate-300 bg-white hover:bg-slate-50 rounded-lg transition-colors min-h-[46px] whitespace-nowrap"
+                  >
+                    {t.nav.register}
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </section>

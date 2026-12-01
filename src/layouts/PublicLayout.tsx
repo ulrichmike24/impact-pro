@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 
 export const PublicLayout: React.FC = () => {
   const { lang, setLang, t } = useLanguage();
-  const { firebaseUser, isEmailVerified, signOut } = useAuth();
+  const { firebaseUser, jwtUser, isEmailVerified, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navLinks = [
@@ -17,7 +17,7 @@ export const PublicLayout: React.FC = () => {
     { to: '/jobs', label: t.nav.jobs },
   ];
 
-  const isAuthenticated = Boolean(firebaseUser && isEmailVerified);
+  const isAuthenticated = Boolean(jwtUser || (firebaseUser && isEmailVerified));
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#172033]">

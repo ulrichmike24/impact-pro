@@ -561,16 +561,14 @@ service cloud.firestore {
 
     // Profiles (Public only when visibility == 'public' && status == 'published')
     match /profiles/{profileId} {
-      allow get: if isVerifiedUser() && isValidId(profileId) && (
+      allow get: if isValidId(profileId) && (
         (existing().visibility == 'public' && existing().status == 'published') ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        (resource.data.visibility == 'public' && resource.data.status == 'published') ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if (resource.data.visibility == 'public' && resource.data.status == 'published') ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(profileId) && isValidPublicProfile(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -623,17 +621,15 @@ service cloud.firestore {
 
     // Companies
     match /companies/{companyId} {
-      allow get: if isVerifiedUser() && isValidId(companyId) && (
+      allow get: if isValidId(companyId) && (
         (existing().visibility == 'public' && existing().status == 'published') ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isCompanyMember(companyId) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        (resource.data.visibility == 'public' && resource.data.status == 'published') ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if (resource.data.visibility == 'public' && resource.data.status == 'published') ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(companyId) && isValidCompany(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -706,10 +702,10 @@ service cloud.firestore {
       );
     }
 
-    // Categories & Skills Taxonomies (Verified user read, Admin write)
+    // Categories & Skills Taxonomies (Public active read, Admin write)
     match /categories/{categoryId} {
-      allow get: if isVerifiedUser() && isValidId(categoryId) && (existing().active == true || isAdmin());
-      allow list: if isVerifiedUser() && (resource.data.active == true || isBootstrapAdminEmail());
+      allow get: if isValidId(categoryId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isBootstrapAdminEmail();
       allow create: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
         incoming().categoryId == categoryId && incoming().createdAt == request.time;
       allow update: if isAdmin() && isValidId(categoryId) && isValidCategory(incoming()) &&
@@ -718,8 +714,8 @@ service cloud.firestore {
     }
 
     match /skills/{skillId} {
-      allow get: if isVerifiedUser() && isValidId(skillId) && (existing().active == true || isAdmin());
-      allow list: if isVerifiedUser() && (resource.data.active == true || isBootstrapAdminEmail());
+      allow get: if isValidId(skillId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isBootstrapAdminEmail();
       allow create: if isAdmin() && isValidId(skillId) && isValidSkillTaxonomy(incoming()) &&
         incoming().skillId == skillId && incoming().createdAt == request.time;
       allow update: if isAdmin() && isValidId(skillId) && isValidSkillTaxonomy(incoming()) &&
@@ -729,16 +725,14 @@ service cloud.firestore {
 
     // Profile Sub-Entities (profileSkills, experiences, educations, certifications)
     match /profileSkills/{recordId} {
-      allow get: if isVerifiedUser() && isValidId(recordId) && (
+      allow get: if isValidId(recordId) && (
         existing().visibility == 'public' ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        resource.data.visibility == 'public' ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if resource.data.visibility == 'public' ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(recordId) && isValidProfileSkill(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -766,16 +760,14 @@ service cloud.firestore {
     }
 
     match /experiences/{experienceId} {
-      allow get: if isVerifiedUser() && isValidId(experienceId) && (
+      allow get: if isValidId(experienceId) && (
         existing().visibility == 'public' ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        resource.data.visibility == 'public' ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if resource.data.visibility == 'public' ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(experienceId) && isValidExperience(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -803,16 +795,14 @@ service cloud.firestore {
     }
 
     match /educations/{educationId} {
-      allow get: if isVerifiedUser() && isValidId(educationId) && (
+      allow get: if isValidId(educationId) && (
         existing().visibility == 'public' ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        resource.data.visibility == 'public' ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if resource.data.visibility == 'public' ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(educationId) && isValidEducation(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -840,16 +830,14 @@ service cloud.firestore {
     }
 
     match /certifications/{certificationId} {
-      allow get: if isVerifiedUser() && isValidId(certificationId) && (
+      allow get: if isValidId(certificationId) && (
         existing().visibility == 'public' ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        resource.data.visibility == 'public' ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if resource.data.visibility == 'public' ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(certificationId) && isValidCertification(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -878,16 +866,14 @@ service cloud.firestore {
 
     // Portfolio Projects
     match /projects/{projectId} {
-      allow get: if isVerifiedUser() && isValidId(projectId) && (
+      allow get: if isValidId(projectId) && (
         (existing().visibility == 'public' && existing().status == 'published') ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        (resource.data.visibility == 'public' && resource.data.status == 'published') ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if (resource.data.visibility == 'public' && resource.data.status == 'published') ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(projectId) && isValidPortfolioProject(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -922,16 +908,14 @@ service cloud.firestore {
 
     // Services
     match /services/{serviceId} {
-      allow get: if isVerifiedUser() && isValidId(serviceId) && (
+      allow get: if isValidId(serviceId) && (
         (existing().visibility == 'public' && existing().status == 'published') ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        (resource.data.visibility == 'public' && resource.data.status == 'published') ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if (resource.data.visibility == 'public' && resource.data.status == 'published') ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(serviceId) && isValidServiceOffering(incoming()) &&
         (isAdmin() || (
           isNotSuspended() &&
@@ -963,17 +947,15 @@ service cloud.firestore {
 
     // Jobs (Company-owned via Master Gate)
     match /jobs/{jobId} {
-      allow get: if isVerifiedUser() && isValidId(jobId) && (
+      allow get: if isValidId(jobId) && (
         existing().status == 'published' ||
-        existing().ownerUid == request.auth.uid ||
+        (isVerifiedUser() && existing().ownerUid == request.auth.uid) ||
         isCompanyMember(existing().companyId) ||
         isAdmin()
       );
-      allow list: if isVerifiedUser() && (
-        resource.data.status == 'published' ||
-        resource.data.ownerUid == request.auth.uid ||
-        isBootstrapAdminEmail()
-      );
+      allow list: if resource.data.status == 'published' ||
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isBootstrapAdminEmail();
       allow create: if isVerifiedUser() && isValidId(jobId) && isValidJobListing(incoming()) &&
         exists(/databases/$(database)/documents/companies/$(incoming().companyId)) && (
           isAdmin() || (

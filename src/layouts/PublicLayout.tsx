@@ -3,10 +3,11 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useAuth } from '../contexts/AuthContext';
+import { GlobalHeaderSearch } from '../components/search/GlobalHeaderSearch';
 
 export const PublicLayout: React.FC = () => {
   const { lang, setLang, t } = useLanguage();
-  const { firebaseUser, jwtUser, isEmailVerified, signOut } = useAuth();
+  const { firebaseUser, isEmailVerified, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navLinks = [
@@ -17,12 +18,12 @@ export const PublicLayout: React.FC = () => {
     { to: '/jobs', label: t.nav.jobs },
   ];
 
-  const isAuthenticated = Boolean(jwtUser || (firebaseUser && isEmailVerified));
+  const isAuthenticated = Boolean(firebaseUser && isEmailVerified);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#172033]">
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 xl:gap-6">
           <Link
             to="/"
             className="inline-flex items-center whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB]"
@@ -31,11 +32,16 @@ export const PublicLayout: React.FC = () => {
             <img
               src="/assets/aistudio/Impact_Connect_Logo_1f9ddd30.png"
               alt="Impact Connect"
-              className="h-10 sm:h-12 w-auto object-contain"
+              className="h-10 sm:h-11 w-auto object-contain"
             />
           </Link>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-800">
+          <GlobalHeaderSearch
+            idSuffix="desktop"
+            className="hidden lg:block flex-1 max-w-[260px] xl:max-w-[340px]"
+          />
+
+          <nav className="hidden md:flex items-center gap-4 xl:gap-5 text-[13px] xl:text-sm font-semibold text-slate-800">
             {navLinks.map((item) => (
               <NavLink
                 key={item.to}
@@ -78,6 +84,13 @@ export const PublicLayout: React.FC = () => {
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
+          </div>
+        </div>
+
+        {/* Inline Global Search Bar for Mobile & Tablet */}
+        <div className="lg:hidden border-t border-slate-100 bg-white/95 px-4 sm:px-6 py-2">
+          <div className="max-w-[1280px] mx-auto">
+            <GlobalHeaderSearch idSuffix="compact" className="w-full" />
           </div>
         </div>
 

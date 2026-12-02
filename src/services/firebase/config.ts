@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
   connectFirestoreEmulator,
   doc,
   getDocFromServer,
@@ -11,8 +12,31 @@ import firebaseConfig from '../../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 
+function createFirestoreClient() {
+  const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
+  const useEmulators = import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true';
+
+  if (isBrowser && !useEmulators) {
+    try {
+      return initializeFirestore(
+        app,
+        {
+          experimentalForceLongPolling: true,
+          experimentalLongPollingOptions: { timeoutSeconds: 15 },
+          ignoreUndefinedProperties: true,
+        },
+        firebaseConfig.firestoreDatabaseId,
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
+  }
+
+  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
 export const auth = getAuth(app);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = createFirestoreClient();
 export const storage = getStorage(app);
 storage.maxUploadRetryTime = 5000;
 storage.maxOperationRetryTime = 5000;
@@ -27,12 +51,22 @@ export async function testConnection(): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return false;
   }
-  try {
+  const runProbe = async () => {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+  };
+  try {
+    return await runProbe();
+  } catch (firstError) {
+    if (firstError instanceof Error && firstError.message.includes('the client is offline')) {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      try {
+        return await runProbe();
+      } catch (secondError) {
+        if (secondError instanceof Error && secondError.message.includes('the client is offline')) {
+          console.error('Please check your Firebase configuration.');
+        }
+      }
     }
     return false;
   }

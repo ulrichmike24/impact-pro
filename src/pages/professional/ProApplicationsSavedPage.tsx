@@ -24,7 +24,7 @@ import { formatFirestoreDate } from '../../utils/helpers';
 export const ProApplicationsSavedPage: React.FC<{
   section: 'applications' | 'saved' | 'notifications' | 'analytics' | 'privacy';
 }> = ({ section }) => {
-  const { firebaseUser, userAccount, jwtUser } = useAuth();
+  const { firebaseUser, userAccount } = useAuth();
   const { lang, t } = useLanguage();
 
   const [applications, setApplications] = useState<JobApplication[]>([]);
@@ -223,7 +223,7 @@ export const ProApplicationsSavedPage: React.FC<{
             <div className="text-sm text-slate-800 space-y-2 break-all">
               <div>
                 <strong className="text-[#0F172A]">{t.auth.email} : </strong>
-                {jwtUser?.email || userAccount?.email || firebaseUser?.email}
+                {userAccount?.email || firebaseUser?.email}
               </div>
               <div>
                 <strong className="text-[#0F172A]">{t.common.status} : </strong>
@@ -231,24 +231,24 @@ export const ProApplicationsSavedPage: React.FC<{
               </div>
               <div>
                 <strong className="text-[#0F172A]">
-                  {lang === 'fr' ? 'Double authentification (2FA) : ' : 'Two-Factor Authentication (2FA): '}
+                  {lang === 'fr' ? 'Vérification e-mail : ' : 'Email Verification: '}
                 </strong>
-                {jwtUser?.twoFactorEnabled
+                {firebaseUser?.emailVerified
                   ? lang === 'fr'
-                    ? 'Activée'
-                    : 'Enabled'
+                    ? 'Vérifié'
+                    : 'Verified'
                   : lang === 'fr'
-                  ? 'Vérifiée'
-                  : 'Verified'}
+                  ? 'En attente'
+                  : 'Pending'}
               </div>
               <div>
                 <strong className="text-[#0F172A]">
                   {lang === 'fr' ? 'Liaison Google : ' : 'Google Link: '}
                 </strong>
-                {jwtUser?.googleLinked || firebaseUser?.emailVerified
+                {firebaseUser?.providerData?.some((p) => p.providerId === 'google.com')
                   ? lang === 'fr'
-                    ? `Lié (${jwtUser?.googleEmail || firebaseUser?.email})`
-                    : `Linked (${jwtUser?.googleEmail || firebaseUser?.email})`
+                    ? `Lié (${firebaseUser.email})`
+                    : `Linked (${firebaseUser.email})`
                   : lang === 'fr'
                   ? 'Non lié'
                   : 'Not linked'}

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Copy, KeyRound, Lock, Plus, ShieldCheck, Smartphone, Trash2, Upload } from 'lucide-react';
+import { Check, Lock, MailCheck, Plus, RefreshCw, Send, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { evaluatePasswordStrength } from '../../services/auth/jwtAuthService';
@@ -79,11 +79,12 @@ export const RegisterOnboardingPage: React.FC = () => {
   const {
     firebaseUser,
     userAccount,
-    jwtUser,
     isEmailVerified,
-    registerJwtAccount,
-    verifyJwt2FASetup,
-    linkGoogleToCurrentJwt,
+    registerWithEmailPassword,
+    resendVerificationEmail,
+    reloadUser,
+    linkGoogleToAccount,
+    signOut,
     updateOnboardingProgress,
   } = useAuth();
   const { lang, setLang, t } = useLanguage();
@@ -96,11 +97,12 @@ export const RegisterOnboardingPage: React.FC = () => {
   const [photoUploadError, setPhotoUploadError] = useState('');
   const [projUploadError, setProjUploadError] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [verificationStatusMsg, setVerificationStatusMsg] = useState('');
   const [activeProfileId, setActiveProfileId] = useState<string>('');
   const hydratedProfileUidRef = useRef<string | null>(null);
   const hydratedAccountUidRef = useRef<string | null>(null);
 
-  // Step 1: Account creation + 2FA + Google linking
+  // Step 1: Account creation + Email Verification / Google linking
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -108,13 +110,6 @@ export const RegisterOnboardingPage: React.FC = () => {
   const [regPassword, setRegPassword] = useState('');
   const [regConfirmPassword, setRegConfirmPassword] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
-  const [setupToken, setSetupToken] = useState('');
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
-  const [manualKey, setManualKey] = useState('');
-  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
-  const [recoverySaved, setRecoverySaved] = useState(false);
-  const [copiedRecovery, setCopiedRecovery] = useState(false);
-  const [totpCode, setTotpCode] = useState('');
 
   // Step 2
   const [profileTypes, setProfileTypes] = useState<ProfileType[]>(['professional']);
@@ -301,38 +296,49 @@ export const RegisterOnboardingPage: React.FC = () => {
     const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
     const msg = err instanceof Error ? err.message : '';
     if (code === 'auth/popup-closed-by-user') return t.auth.popupClosed;
-    if (msg === 'EMAIL_ALREADY_EXISTS') {
+    if (msg === 'EMAIL_ALREADY_EXISTS' || code === 'auth/email-already-in-use') {
       return lang === 'fr'
         ? 'Un compte existe déjà avec cette adresse e-mail. Connectez-vous pour continuer.'
         : 'An account already exists with this email address. Please sign in instead.';
     }
-    if (msg === 'WEAK_PASSWORD') {
+    if (msg === 'WEAK_PASSWORD' || code === 'auth/weak-password') {
       return lang === 'fr'
         ? 'Le mot de passe doit contenir au moins 10 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.'
         : 'Password must be at least 10 characters with uppercase, lowercase, digit, and special character.';
     }
-    if (msg === 'INVALID_2FA_CODE') {
+    if (msg === 'INVALID_EMAIL' || code === 'auth/invalid-email') {
       return lang === 'fr'
-        ? 'Code 2FA invalide. Vérifiez le code à 6 chiffres dans votre application d’authentification.'
-        : 'Invalid 2FA code. Check the 6-digit code in your authenticator app.';
+        ? 'Adresse e-mail invalide.'
+        : 'Invalid email address.';
     }
-    if (msg === 'INVALID_OR_EXPIRED_SETUP_TOKEN') {
+    if (msg === 'EMAIL_PASSWORD_AUTH_DISABLED' || code === 'auth/operation-not-allowed') {
       return lang === 'fr'
-        ? 'La session de configuration 2FA a expiré. Veuillez recommencer.'
-        : '2FA setup session expired. Please restart.';
+        ? 'La création de compte par e-mail et mot de passe doit être activée dans Firebase Authentication.'
+        : 'Email/password sign-up must be enabled in Firebase Authentication.';
     }
-    if (msg === 'GOOGLE_ALREADY_LINKED_TO_OTHER') {
+    if (msg === 'FIREBASE_ADMIN_NOT_CONFIGURED') {
+      return lang === 'fr'
+        ? 'Le service d’authentification serveur Firebase Admin n’est pas encore configuré sur cet environnement.'
+        : 'Firebase Admin server authentication is not configured yet in this environment.';
+    }
+    if (code === 'auth/credential-already-in-use' || msg === 'GOOGLE_ALREADY_LINKED_TO_OTHER') {
       return lang === 'fr'
         ? 'Ce compte Google est déjà associé à un autre utilisateur Impact Connect.'
         : 'This Google account is already linked to another Impact Connect user.';
     }
-    if (msg === 'TOO_MANY_REQUESTS') return t.auth.tooManyRequests;
+    if (msg === 'GOOGLE_EMAIL_NOT_VERIFIED') {
+      return lang === 'fr'
+        ? 'Votre adresse Google n’est pas encore vérifiée.'
+        : 'Your Google email is not verified.';
+    }
+    if (msg === 'TOO_MANY_REQUESTS' || code === 'auth/too-many-requests') return t.auth.tooManyRequests;
     return msg || (lang === 'fr' ? 'Erreur lors de l’inscription.' : 'Registration error.');
   };
 
-  const handleCreateJwtAccount = async (e: React.FormEvent) => {
+  const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setVerificationStatusMsg('');
     if (!firstName.trim() || !lastName.trim() || !regEmail.trim()) {
       setErrorMsg(
         lang === 'fr'
@@ -368,19 +374,23 @@ export const RegisterOnboardingPage: React.FC = () => {
 
     setBusy(true);
     try {
-      const res = await registerJwtAccount({
+      const result = await registerWithEmailPassword({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         email: regEmail.trim(),
         phone: regPhone.trim(),
         password: regPassword,
+        preferredLanguage: lang,
         termsAccepted: true,
       });
-      setSetupToken(res.setupToken);
-      setQrCodeDataUrl(res.qrCodeDataUrl);
-      setManualKey(res.manualKey);
-      setRecoveryCodes(res.recoveryCodes);
-      setDisplayName(`${res.user.firstName} ${res.user.lastName}`.trim());
+      setDisplayName(`${firstName.trim()} ${lastName.trim()}`.trim());
+      if (result.emailVerificationSent) {
+        setVerificationStatusMsg(
+          lang === 'fr'
+            ? `Un e-mail de confirmation vient d’être envoyé à ${regEmail.trim()}.`
+            : `A verification email has been sent to ${regEmail.trim()}.`,
+        );
+      }
     } catch (err) {
       setErrorMsg(mapRegError(err));
     } finally {
@@ -388,23 +398,39 @@ export const RegisterOnboardingPage: React.FC = () => {
     }
   };
 
-  const handleConfirm2FASetup = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCheckEmailVerification = async () => {
     setErrorMsg('');
-    if (!recoverySaved) {
-      setErrorMsg(
-        lang === 'fr'
-          ? 'Confirmez que vous avez bien conservé vos codes de récupération.'
-          : 'Confirm that you have safely saved your recovery codes.',
-      );
-      return;
-    }
+    setVerificationStatusMsg('');
     setBusy(true);
     try {
-      const user = await verifyJwt2FASetup({ setupToken, code: totpCode });
-      setDisplayName(`${user.firstName} ${user.lastName}`.trim());
-      setSetupToken('');
-      setTotpCode('');
+      const verified = await reloadUser();
+      if (verified) {
+        setStep(2);
+      } else {
+        setVerificationStatusMsg(
+          lang === 'fr'
+            ? 'Votre e-mail n’est pas encore confirmé. Cliquez sur le lien reçu ou utilisez Google ci-dessous.'
+            : 'Your email is not confirmed yet. Click the link in your inbox or verify with Google below.',
+        );
+      }
+    } catch (err) {
+      setErrorMsg(mapRegError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    setErrorMsg('');
+    setVerificationStatusMsg('');
+    setBusy(true);
+    try {
+      await resendVerificationEmail();
+      setVerificationStatusMsg(
+        lang === 'fr'
+          ? 'E-mail de vérification renvoyé. Pensez à vérifier vos courriers indésirables.'
+          : 'Verification email resent. Please also check your spam folder.',
+      );
     } catch (err) {
       setErrorMsg(mapRegError(err));
     } finally {
@@ -414,10 +440,11 @@ export const RegisterOnboardingPage: React.FC = () => {
 
   const handleGoogleOnboarding = async () => {
     setErrorMsg('');
+    setVerificationStatusMsg('');
     setBusy(true);
     try {
-      const res = await linkGoogleToCurrentJwt();
-      setDisplayName((prev) => prev || `${res.jwtUser.firstName} ${res.jwtUser.lastName}`.trim());
+      const user = await linkGoogleToAccount();
+      setDisplayName((prev) => prev || user.displayName || `${firstName.trim()} ${lastName.trim()}`.trim());
       setStep(2);
     } catch (err) {
       setErrorMsg(mapRegError(err));
@@ -781,7 +808,7 @@ export const RegisterOnboardingPage: React.FC = () => {
       )}
 
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-6">
-        {/* STEP 1: Strong Account Creation (Email + Password + 2FA JWT) then Google Link */}
+        {/* STEP 1: Account Creation (Email + Password) and Verification / Optional Google Link */}
         {step === 1 && (
           <div className="space-y-6">
             <div className="flex items-start gap-3">
@@ -799,8 +826,8 @@ export const RegisterOnboardingPage: React.FC = () => {
             {firebaseUser && isEmailVerified ? (
               <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <span className="text-sm font-medium text-emerald-900 break-all">
-                  {lang === 'fr' ? 'Compte sécurisé & Google vérifié :' : 'Secured account & verified Google:'}{' '}
-                  {jwtUser?.email || firebaseUser.email}
+                  {lang === 'fr' ? 'Compte vérifié :' : 'Verified account:'}{' '}
+                  {userAccount?.email || firebaseUser.email}
                 </span>
                 <button
                   type="button"
@@ -810,145 +837,85 @@ export const RegisterOnboardingPage: React.FC = () => {
                   {t.onboarding.saveContinue}
                 </button>
               </div>
-            ) : jwtUser ? (
-              <div className="space-y-5">
+            ) : firebaseUser ? (
+              <div className="space-y-4">
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-950 space-y-1.5">
                   <div className="font-semibold flex items-center gap-2">
-                    <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <MailCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                     {lang === 'fr'
-                      ? 'Compte créé et vérifié avec succès.'
-                      : 'Account created and verified successfully.'}
+                      ? 'Compte créé avec succès !'
+                      : 'Account created successfully!'}
                   </div>
                   <p className="text-emerald-900">
                     {lang === 'fr'
-                      ? `Identifiant : ${jwtUser.email}. Liez maintenant votre compte Google pour accéder à votre profil et passer à l’étape 2.`
-                      : `Account: ${jwtUser.email}. Now link your Google account to access your profile and continue to step 2.`}
+                      ? `Identifiant : ${firebaseUser.email}. Confirmez votre adresse e-mail via le lien envoyé dans votre boîte mail, ou liez votre compte Google pour continuer immédiatement.`
+                      : `Account: ${firebaseUser.email}. Confirm your email via the link sent to your inbox, or link your Google account to continue immediately.`}
                   </p>
+                </div>
+
+                {verificationStatusMsg && (
+                  <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs font-medium text-blue-950">
+                    {verificationStatusMsg}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={handleCheckEmailVerification}
+                    disabled={busy}
+                    className="inline-flex items-center justify-center gap-2 py-3 px-4 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
+                  >
+                    <RefreshCw className="w-4 h-4" />
+                    <span>{lang === 'fr' ? 'J’ai vérifié mon e-mail' : 'I verified my email'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={busy}
+                    className="inline-flex items-center justify-center gap-2 py-3 px-4 text-sm font-semibold border border-slate-300 text-[#142B4A] hover:bg-slate-50 rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
+                  >
+                    <Send className="w-4 h-4" />
+                    <span>{lang === 'fr' ? 'Renvoyer l’e-mail' : 'Resend email'}</span>
+                  </button>
+                </div>
+
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-slate-200" />
+                  <span className="shrink mx-3 text-xs font-medium text-slate-500">
+                    {lang === 'fr' ? 'ou vérification immédiate' : 'or instant verification'}
+                  </span>
+                  <div className="flex-grow border-t border-slate-200" />
                 </div>
 
                 <button
                   type="button"
                   onClick={handleGoogleOnboarding}
                   disabled={busy}
-                  className="w-full py-3 px-4 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
+                  className="w-full py-3 px-4 text-sm font-semibold bg-slate-50 hover:bg-slate-100 border border-slate-300 text-[#142B4A] rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
                 >
                   {busy ? t.common.loading : t.auth.googleBtn}
                 </button>
+
+                <div className="text-right">
+                  <button
+                    type="button"
+                    onClick={() => void signOut()}
+                    className="text-xs font-semibold text-slate-600 hover:underline"
+                  >
+                    {lang === 'fr' ? 'Utiliser une autre adresse e-mail' : 'Use another email address'}
+                  </button>
+                </div>
               </div>
-            ) : setupToken ? (
-              <form onSubmit={handleConfirm2FASetup} className="space-y-5">
-                <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-xs sm:text-sm text-blue-950 space-y-1">
-                  <div className="font-semibold flex items-center gap-2">
-                    <Smartphone className="w-4 h-4 text-[#1D4ED8]" />
-                    {lang === 'fr'
-                      ? 'Activation de la double authentification (2FA)'
-                      : 'Two-Factor Authentication (2FA) Setup'}
-                  </div>
-                  <p>
-                    {lang === 'fr'
-                      ? 'Scannez ce QR code avec Google Authenticator, Authy ou Microsoft Authenticator, puis saisissez le code à 6 chiffres.'
-                      : 'Scan this QR code with Google Authenticator, Authy, or Microsoft Authenticator, then enter the 6-digit code.'}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col items-center gap-3">
-                    {qrCodeDataUrl && (
-                      <img
-                        src={qrCodeDataUrl}
-                        alt="QR Code 2FA"
-                        className="w-44 h-44 rounded-lg border border-slate-200 bg-white p-1"
-                      />
-                    )}
-                    <div className="w-full text-center space-y-1">
-                      <div className="text-[11px] font-semibold text-slate-700">
-                        {lang === 'fr' ? 'Clé secrète manuelle :' : 'Manual secret key:'}
-                      </div>
-                      <div className="text-xs font-mono bg-white border border-slate-200 rounded px-2 py-1.5 break-all select-all text-[#142B4A]">
-                        {manualKey}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-amber-950 flex items-center gap-1.5">
-                          <KeyRound className="w-3.5 h-3.5" />
-                          {lang === 'fr' ? 'Codes de récupération (usage unique)' : 'One-time recovery codes'}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            void navigator.clipboard.writeText(recoveryCodes.join('\n'));
-                            setCopiedRecovery(true);
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#142B4A] hover:underline"
-                        >
-                          <Copy className="w-3 h-3" />
-                          {copiedRecovery ? (lang === 'fr' ? 'Copié' : 'Copied') : lang === 'fr' ? 'Copier' : 'Copy'}
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5 font-mono text-xs text-slate-900">
-                        {recoveryCodes.map((code) => (
-                          <div key={code} className="bg-white border border-amber-200 rounded px-2 py-1 text-center">
-                            {code}
-                          </div>
-                        ))}
-                      </div>
-                      <label className="flex items-start gap-2 text-xs text-amber-950 cursor-pointer pt-1">
-                        <input
-                          type="checkbox"
-                          checked={recoverySaved}
-                          onChange={(e) => setRecoverySaved(e.target.checked)}
-                          className="mt-0.5 rounded border-amber-400"
-                        />
-                        <span>
-                          {lang === 'fr'
-                            ? 'J’ai enregistré ces codes de récupération en lieu sûr.'
-                            : 'I have stored these recovery codes securely.'}
-                        </span>
-                      </label>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-800 mb-1">
-                        {lang === 'fr' ? 'Code 2FA à 6 chiffres' : '6-digit 2FA code'}
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={totpCode}
-                        onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
-                        placeholder="000000"
-                        className="w-full px-3 py-2.5 text-center font-mono text-lg tracking-widest border border-slate-300 rounded-lg focus:outline-none focus:border-[#2563EB]"
-                        required
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="w-full py-3 px-4 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
-                    >
-                      {busy
-                        ? t.common.loading
-                        : lang === 'fr'
-                        ? 'Activer la 2FA et valider le compte'
-                        : 'Enable 2FA & Verify Account'}
-                    </button>
-                  </div>
-                </div>
-              </form>
             ) : (
-              <form onSubmit={handleCreateJwtAccount} className="space-y-4">
+              <form onSubmit={handleCreateAccount} className="space-y-4">
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs sm:text-sm text-slate-700 leading-relaxed flex items-start gap-2.5">
                   <Lock className="w-4 h-4 text-[#142B4A] shrink-0 mt-0.5" />
                   <span>
                     {lang === 'fr'
-                      ? 'Créez votre compte avec un mot de passe fort et la double vérification avant de lier votre compte Google.'
-                      : 'Create your account with a strong password and two-step verification before linking Google.'}
+                      ? 'Créez votre compte personnel avec votre adresse e-mail et un mot de passe fort.'
+                      : 'Create your personal account with your email address and a strong password.'}
                   </span>
                 </div>
 

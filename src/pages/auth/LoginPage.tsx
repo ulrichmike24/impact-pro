@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, KeyRound, Lock, ShieldCheck, Smartphone } from 'lucide-react';
+import { ArrowLeft, Lock, MailCheck, ShieldCheck } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase/config';
 import { useAuth } from '../../contexts/AuthContext';
@@ -20,34 +20,19 @@ const MEMBER_PORTAL_PREFIXES = [
   '/contact',
 ];
 
-type LoginStage = 'credentials' | 'totp_verify' | 'totp_setup' | 'link_google';
+type LoginStage = 'credentials' | 'forgot_password';
 
 export const LoginPage: React.FC = () => {
-  const {
-    firebaseUser,
-    jwtUser,
-    isEmailVerified,
-    loginJwtAccount,
-    verifyJwt2FAChallenge,
-    verifyJwt2FASetup,
-    linkGoogleToCurrentJwt,
-    signInWithLinkedGoogle,
-  } = useAuth();
+  const { signInWithEmailPassword, signInWithLinkedGoogle, sendPasswordReset } = useAuth();
   const { lang, t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from || '/dashboard';
 
-  const [stage, setStage] = useState<LoginStage>(
-    jwtUser && (!firebaseUser || !isEmailVerified) ? 'link_google' : 'credentials',
-  );
+  const [stage, setStage] = useState<LoginStage>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [challengeToken, setChallengeToken] = useState('');
-  const [setupToken, setSetupToken] = useState('');
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
-  const [manualKey, setManualKey] = useState('');
-  const [totpCode, setTotpCode] = useState('');
+  const [resetSent, setResetSent] = useState(false);
   const [authError, setAuthError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -73,42 +58,49 @@ export const LoginPage: React.FC = () => {
     const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
     const msg = err instanceof Error ? err.message : '';
     if (code === 'auth/popup-closed-by-user') return t.auth.popupClosed;
-    if (msg === 'INVALID_CREDENTIALS') {
+    if (
+      msg === 'INVALID_CREDENTIALS' ||
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found'
+    ) {
       return lang === 'fr'
         ? 'Adresse e-mail ou mot de passe incorrect.'
         : 'Invalid email address or password.';
     }
-    if (msg === 'ACCOUNT_TEMPORARILY_LOCKED') {
+    if (msg === 'ACCOUNT_DISABLED' || code === 'auth/user-disabled') {
       return lang === 'fr'
-        ? 'Compte temporairement verrouillé après plusieurs tentatives échouées. Réessayez dans 15 minutes.'
-        : 'Account temporarily locked after repeated failed attempts. Try again in 15 minutes.';
+        ? 'Ce compte a été désactivé.'
+        : 'This account has been disabled.';
     }
-    if (msg === 'INVALID_2FA_CODE') {
+    if (msg === 'ACCOUNT_SUSPENDED') {
       return lang === 'fr'
-        ? 'Code 2FA ou code de récupération invalide.'
-        : 'Invalid 2FA or recovery code.';
-    }
-    if (msg === 'INVALID_OR_EXPIRED_CHALLENGE' || msg === 'INVALID_OR_EXPIRED_SETUP_TOKEN') {
-      return lang === 'fr'
-        ? 'La vérification 2FA a expiré. Reconnectez-vous.'
-        : '2FA verification expired. Please sign in again.';
+        ? 'Votre compte est actuellement suspendu.'
+        : 'Your account is currently suspended.';
     }
     if (msg === 'ACCOUNT_CREATION_REQUIRED') {
       return lang === 'fr'
-        ? 'Aucun compte trouvé. Créez d’abord votre compte avec e-mail, mot de passe fort et 2FA avant d’utiliser Google.'
-        : 'No account found. Create your account with email, strong password, and 2FA before using Google.';
+        ? 'Aucun compte trouvé. Créez d’abord votre compte avec votre e-mail et mot de passe.'
+        : 'No account found. Create your account with email and password first.';
     }
-    if (msg === 'TWO_FACTOR_SETUP_REQUIRED') {
+    if (msg === 'GOOGLE_EMAIL_NOT_VERIFIED') {
       return lang === 'fr'
-        ? 'Connectez-vous d’abord par e-mail et mot de passe pour finaliser la configuration 2FA.'
-        : 'Please sign in with email and password first to complete 2FA setup.';
+        ? 'Votre adresse Google n’est pas encore vérifiée.'
+        : 'Your Google email is not verified.';
     }
-    if (msg === 'GOOGLE_ALREADY_LINKED_TO_OTHER') {
+    if (msg === 'FIREBASE_ADMIN_NOT_CONFIGURED') {
       return lang === 'fr'
-        ? 'Ce compte Google est déjà associé à un autre utilisateur.'
-        : 'This Google account is already linked to another user.';
+        ? 'Service d’authentification serveur non configuré.'
+        : 'Server authentication service is not configured.';
     }
-    if (msg === 'TOO_MANY_REQUESTS') return t.auth.tooManyRequests;
+    if (msg === 'EMAIL_PASSWORD_AUTH_DISABLED' || code === 'auth/operation-not-allowed') {
+      return lang === 'fr'
+        ? 'La connexion par e-mail et mot de passe doit être activée dans Firebase Authentication.'
+        : 'Email and password sign-in must be enabled in Firebase Authentication.';
+    }
+    if (msg === 'TOO_MANY_REQUESTS' || code === 'auth/too-many-requests') {
+      return t.auth.tooManyRequests;
+    }
     return msg || (lang === 'fr' ? 'Échec de connexion.' : 'Sign-in failed.');
   };
 
@@ -117,68 +109,12 @@ export const LoginPage: React.FC = () => {
     setAuthError('');
     setBusy(true);
     try {
-      const res = await loginJwtAccount({ email: email.trim(), password });
-      if ('requires2FASetup' in res) {
-        setSetupToken(res.setupToken);
-        setQrCodeDataUrl(res.qrCodeDataUrl);
-        setManualKey(res.manualKey);
-        setStage('totp_setup');
-      } else {
-        setChallengeToken(res.challengeToken);
-        setStage('totp_verify');
+      const res = await signInWithEmailPassword({ email: email.trim(), password });
+      if (!res.emailVerified) {
+        navigate('/verify-email', { replace: true });
+        return;
       }
-      setTotpCode('');
-    } catch (err) {
-      setAuthError(mapLoginError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerify2FA = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    setBusy(true);
-    try {
-      await verifyJwt2FAChallenge({ challengeToken, code: totpCode });
-      if (firebaseUser && isEmailVerified) {
-        const target = await resolveDestination(firebaseUser.uid);
-        navigate(target, { replace: true });
-      } else {
-        setStage('link_google');
-      }
-    } catch (err) {
-      setAuthError(mapLoginError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleVerify2FASetup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    setBusy(true);
-    try {
-      await verifyJwt2FASetup({ setupToken, code: totpCode });
-      if (firebaseUser && isEmailVerified) {
-        const target = await resolveDestination(firebaseUser.uid);
-        navigate(target, { replace: true });
-      } else {
-        setStage('link_google');
-      }
-    } catch (err) {
-      setAuthError(mapLoginError(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleLinkGoogleAfterJwt = async () => {
-    setAuthError('');
-    setBusy(true);
-    try {
-      const res = await linkGoogleToCurrentJwt();
-      const target = await resolveDestination(res.firebaseUser.uid);
+      const target = await resolveDestination(res.user.uid);
       navigate(target, { replace: true });
     } catch (err) {
       setAuthError(mapLoginError(err));
@@ -191,15 +127,24 @@ export const LoginPage: React.FC = () => {
     setAuthError('');
     setBusy(true);
     try {
-      const res = await signInWithLinkedGoogle();
-      if (res.status === 'requires_2fa') {
-        setChallengeToken(res.challengeToken);
-        setStage('totp_verify');
-        setTotpCode('');
-        return;
-      }
-      const target = await resolveDestination(res.firebaseUser.uid);
+      const user = await signInWithLinkedGoogle();
+      const target = await resolveDestination(user.uid);
       navigate(target, { replace: true });
+    } catch (err) {
+      setAuthError(mapLoginError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setResetSent(false);
+    setBusy(true);
+    try {
+      await sendPasswordReset(email.trim());
+      setResetSent(true);
     } catch (err) {
       setAuthError(mapLoginError(err));
     } finally {
@@ -215,8 +160,20 @@ export const LoginPage: React.FC = () => {
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-display font-bold text-[#142B4A]">{t.auth.loginTitle}</h1>
-            <p className="text-sm text-slate-700 mt-1">{t.auth.loginSubtitle}</p>
+            <h1 className="text-2xl font-display font-bold text-[#142B4A]">
+              {stage === 'forgot_password'
+                ? lang === 'fr'
+                  ? 'Réinitialiser le mot de passe'
+                  : 'Reset Password'
+                : t.auth.loginTitle}
+            </h1>
+            <p className="text-sm text-slate-700 mt-1">
+              {stage === 'forgot_password'
+                ? lang === 'fr'
+                  ? 'Recevez un lien sécurisé pour définir un nouveau mot de passe.'
+                  : 'Receive a secure link to set a new password.'
+                : t.auth.loginSubtitle}
+            </p>
           </div>
         </div>
 
@@ -226,7 +183,7 @@ export const LoginPage: React.FC = () => {
           </div>
         )}
 
-        {stage === 'credentials' && (
+        {stage === 'credentials' ? (
           <div className="space-y-5">
             <form onSubmit={handlePasswordSubmit} className="space-y-4">
               <div>
@@ -242,7 +199,20 @@ export const LoginPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-800 mb-1">{t.auth.password}</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-800">{t.auth.password}</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStage('forgot_password');
+                      setAuthError('');
+                      setResetSent(false);
+                    }}
+                    className="text-xs font-semibold text-[#1D4ED8] hover:underline"
+                  >
+                    {lang === 'fr' ? 'Mot de passe oublié ?' : 'Forgot password?'}
+                  </button>
+                </div>
                 <input
                   type="password"
                   value={password}
@@ -280,34 +250,28 @@ export const LoginPage: React.FC = () => {
               <span>{t.auth.googleBtn}</span>
             </button>
           </div>
-        )}
-
-        {stage === 'totp_verify' && (
-          <form onSubmit={handleVerify2FA} className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1">
-              <div className="font-semibold flex items-center gap-1.5">
-                <Smartphone className="w-4 h-4 text-[#1D4ED8]" />
-                {lang === 'fr' ? 'Vérification en deux étapes (2FA)' : 'Two-Step Verification (2FA)'}
+        ) : (
+          <form onSubmit={handleForgotPassword} className="space-y-4">
+            {resetSent && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 flex items-start gap-2">
+                <MailCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                <span>
+                  {lang === 'fr'
+                    ? 'Si un compte correspond à cette adresse, un e-mail de réinitialisation vient d’être envoyé.'
+                    : 'If an account matches this address, a password reset email has been sent.'}
+                </span>
               </div>
-              <p>
-                {lang === 'fr'
-                  ? 'Saisissez le code à 6 chiffres de votre application d’authentification ou un code de récupération.'
-                  : 'Enter the 6-digit code from your authenticator app or a recovery code.'}
-              </p>
-            </div>
+            )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-800 mb-1">
-                {lang === 'fr' ? 'Code 2FA ou code de récupération' : '2FA or recovery code'}
-              </label>
+              <label className="block text-xs font-semibold text-slate-800 mb-1">{t.auth.email}</label>
               <input
-                type="text"
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value)}
-                placeholder="000000 / ABCD-EFGH"
-                className="w-full px-3 py-2.5 text-center font-mono text-base tracking-widest border border-slate-300 rounded-lg focus:outline-none focus:border-[#2563EB]"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#2563EB]"
                 required
-                autoFocus
               />
             </div>
 
@@ -316,7 +280,11 @@ export const LoginPage: React.FC = () => {
               disabled={busy}
               className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
             >
-              {busy ? t.common.loading : lang === 'fr' ? 'Valider le code 2FA' : 'Verify 2FA Code'}
+              {busy
+                ? t.common.loading
+                : lang === 'fr'
+                ? 'Envoyer le lien de réinitialisation'
+                : 'Send Reset Link'}
             </button>
 
             <button
@@ -324,86 +292,14 @@ export const LoginPage: React.FC = () => {
               onClick={() => {
                 setStage('credentials');
                 setAuthError('');
-                setTotpCode('');
+                setResetSent(false);
               }}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#142B4A]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              {lang === 'fr' ? 'Revenir à la saisie e-mail / mot de passe' : 'Back to email & password'}
+              {lang === 'fr' ? 'Retour à la connexion' : 'Back to sign in'}
             </button>
           </form>
-        )}
-
-        {stage === 'totp_setup' && (
-          <form onSubmit={handleVerify2FASetup} className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 space-y-1">
-              <div className="font-semibold flex items-center gap-1.5">
-                <KeyRound className="w-4 h-4 text-[#1D4ED8]" />
-                {lang === 'fr' ? 'Finalisez l’activation 2FA' : 'Complete 2FA Activation'}
-              </div>
-              <p>
-                {lang === 'fr'
-                  ? 'Scannez ce QR code puis saisissez le code à 6 chiffres pour continuer.'
-                  : 'Scan this QR code and enter the 6-digit code to continue.'}
-              </p>
-            </div>
-
-            {qrCodeDataUrl && (
-              <div className="flex flex-col items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
-                <img src={qrCodeDataUrl} alt="QR Code 2FA" className="w-40 h-40 rounded bg-white p-1 border" />
-                <div className="text-[11px] font-mono text-slate-700 break-all">{manualKey}</div>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-800 mb-1">
-                {lang === 'fr' ? 'Code à 6 chiffres' : '6-digit code'}
-              </label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                value={totpCode}
-                onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
-                placeholder="000000"
-                className="w-full px-3 py-2.5 text-center font-mono text-lg tracking-widest border border-slate-300 rounded-lg"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={busy}
-              className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg disabled:opacity-60 min-h-[46px]"
-            >
-              {busy ? t.common.loading : lang === 'fr' ? 'Activer la 2FA et continuer' : 'Activate 2FA & Continue'}
-            </button>
-          </form>
-        )}
-
-        {stage === 'link_google' && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-950 space-y-1.5">
-              <div className="font-semibold flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-700" />
-                {lang === 'fr' ? 'Identité vérifiée' : 'Identity Verified'}
-              </div>
-              <p>
-                {lang === 'fr'
-                  ? 'Cliquez ci-dessous pour continuer avec votre compte Google et accéder à votre tableau de bord.'
-                  : 'Click below to continue with your Google account and open your dashboard.'}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleLinkGoogleAfterJwt}
-              disabled={busy}
-              className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors disabled:opacity-60 min-h-[46px]"
-            >
-              {busy ? t.common.loading : t.auth.googleBtn}
-            </button>
-          </div>
         )}
 
         <div className="pt-4 border-t border-slate-100 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">

@@ -10,6 +10,7 @@ import {
 } from '../../services/profiles/profileService';
 import type { PublicProfile } from '../../types/domain';
 import { SafeImage } from '../../components/common/SafeImage';
+import { normalizeSearchText } from '../../services/search/globalSearchService';
 
 export const ProfilesDirectoryPage: React.FC<{
   mode: 'professional' | 'entrepreneur';
@@ -39,6 +40,16 @@ export const ProfilesDirectoryPage: React.FC<{
   const pageSize = 9;
 
   useEffect(() => {
+    const qParam = searchParams.get('q') || '';
+    const industryParam = searchParams.get('industry') || '';
+    const skillParam = searchParams.get('skill') || '';
+    setQueryText(qParam);
+    if (industryParam) setIndustry(industryParam);
+    if (skillParam) setSkill(skillParam);
+    setPage(1);
+  }, [searchParams]);
+
+  useEffect(() => {
     let active = true;
     const load = async () => {
       setLoading(true);
@@ -53,6 +64,8 @@ export const ProfilesDirectoryPage: React.FC<{
         if (firebaseUser && isEmailVerified) {
           const saved = await fetchSavedProfileIds(firebaseUser.uid);
           if (active) setSavedIds(saved);
+        } else if (active) {
+          setSavedIds([]);
         }
       } finally {
         if (active) setLoading(false);
@@ -67,15 +80,21 @@ export const ProfilesDirectoryPage: React.FC<{
   const filtered = useMemo(() => {
     let list = [...profiles];
     if (queryText.trim()) {
-      const q = queryText.toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.displayName.toLowerCase().includes(q) ||
-          p.headline.toLowerCase().includes(q) ||
-          p.profession?.toLowerCase().includes(q) ||
-          p.city.toLowerCase().includes(q) ||
-          p.skillsList?.some((s) => s.toLowerCase().includes(q)),
-      );
+      const tokens = normalizeSearchText(queryText).split(' ').filter(Boolean);
+      list = list.filter((p) => {
+        const haystack = normalizeSearchText(
+          [
+            p.displayName,
+            p.headline,
+            p.profession || '',
+            p.industry || '',
+            p.city,
+            p.country,
+            ...(p.skillsList || []),
+          ].join(' '),
+        );
+        return tokens.every((tok) => haystack.includes(tok));
+      });
     }
     if (city.trim()) {
       const c = city.toLowerCase();

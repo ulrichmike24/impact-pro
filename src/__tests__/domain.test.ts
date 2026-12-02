@@ -29,18 +29,8 @@ import {
 } from '../utils/accountRouting';
 import { hashAdminPassphrase, verifyAdminPassphrase } from '../utils/adminCrypto';
 import { evaluatePasswordStrength } from '../services/auth/jwtAuthService';
-import {
-  consumeRecoveryCode,
-  generateRecoveryCodes,
-  generateTotpSetup,
-  hashPassword,
-  signAuthToken,
-  validateStrongPassword,
-  verifyAuthToken,
-  verifyPassword,
-  verifyTotpCode,
-} from '../../server/authCrypto';
-import * as OTPAuth from 'otpauth';
+import { validateStrongPassword } from '../../server/authCrypto';
+import { normalizeSearchText, rankGlobalSearch } from '../services/search/globalSearchService';
 
 describe('AlliancePro Validation & Domain Helpers', () => {
   it('validates profile schema and rejects invalid fields', () => {
@@ -451,55 +441,116 @@ describe('AlliancePro Validation & Domain Helpers', () => {
     ).resolves.toBe(false);
   });
 
-  it('enforces strong password rules, scrypt hashing, TOTP 2FA, recovery codes, and HS256 JWT verification', async () => {
+  it('enforces consistent strong password rules between frontend and backend', () => {
     expect(validateStrongPassword('weak').valid).toBe(false);
     expect(validateStrongPassword('OnlyLettersHere').valid).toBe(false);
+    expect(validateStrongPassword('NoSpecialChar123').valid).toBe(false);
     expect(validateStrongPassword('StrongPass#2026').valid).toBe(true);
     expect(evaluatePasswordStrength('StrongPass#2026').valid).toBe(true);
+    expect(evaluatePasswordStrength('Short#1').valid).toBe(false);
+  });
 
-    const hashedA = hashPassword('StrongPass#2026');
-    const hashedB = hashPassword('StrongPass#2026');
-    expect(hashedA.salt).not.toBe(hashedB.salt);
-    expect(hashedA.hash).not.toBe(hashedB.hash);
-    expect(verifyPassword('StrongPass#2026', hashedA.salt, hashedA.hash)).toBe(true);
-    expect(verifyPassword('WrongPass#2026', hashedA.salt, hashedA.hash)).toBe(false);
+  it('normalizes diacritics and ranks global search matches across professionals, companies, and jobs', () => {
+    expect(normalizeSearchText('  Énergie & Réseau — Yaoundé  ')).toBe('energie & reseau — yaounde');
 
-    const setup = await generateTotpSetup('member@impactconnect.org');
-    expect(setup.qrCodeDataUrl.startsWith('data:image/png;base64,')).toBe(true);
-    const liveTotp = new OTPAuth.TOTP({
-      issuer: 'Impact Connect',
-      algorithm: 'SHA1',
-      digits: 6,
-      period: 30,
-      secret: OTPAuth.Secret.fromBase32(setup.secretBase32),
+    const dataset = {
+      profiles: [
+        {
+          profileId: 'prof_1',
+          ownerUid: 'u1',
+          slug: 'marie-claire-kengne',
+          displayName: 'Marie-Claire Kengne',
+          headline: 'Architecte Cloud & Java',
+          profileTypes: ['professional' as const],
+          country: 'Cameroun',
+          city: 'Yaoundé',
+          profession: 'Architecte Logiciel',
+          industry: 'Cloud',
+          skillsList: ['Java', 'Kubernetes'],
+          visibility: 'public' as const,
+          contactVisibility: 'private' as const,
+          portfolioVisibility: 'public' as const,
+          availabilityVisibility: 'public' as const,
+          status: 'published' as const,
+          verified: true,
+          completionScore: 95,
+          viewsCount: 120,
+        },
+        {
+          profileId: 'prof_2',
+          ownerUid: 'u2',
+          slug: 'paul-biya-dev',
+          displayName: 'Paul Mbarga',
+          headline: 'Designer UI/UX',
+          profileTypes: ['entrepreneur' as const],
+          country: 'France',
+          city: 'Lyon',
+          skillsList: ['Figma'],
+          visibility: 'public' as const,
+          contactVisibility: 'private' as const,
+          portfolioVisibility: 'public' as const,
+          availabilityVisibility: 'public' as const,
+          status: 'published' as const,
+          verified: false,
+          completionScore: 80,
+          viewsCount: 20,
+        },
+      ],
+      companies: [
+        {
+          companyId: 'comp_1',
+          ownerUid: 'u1',
+          name: 'HorizonTech Yaoundé',
+          slug: 'horizontech-yaounde',
+          industry: 'Ingénierie Java & Cloud',
+          country: 'Cameroun',
+          city: 'Yaoundé',
+          description: 'Cabinet de développement Java.',
+          visibility: 'public' as const,
+          status: 'published' as const,
+          verified: true,
+          viewsCount: 80,
+        },
+      ],
+      jobs: [
+        {
+          jobId: 'job_1',
+          companyId: 'comp_1',
+          ownerUid: 'u1',
+          companyName: 'HorizonTech Yaoundé',
+          title: 'Ingénieur Java Senior',
+          description: 'Poste basé à Yaoundé pour architecture microservices.',
+          requiredSkills: ['Java', 'Spring Boot'],
+          country: 'Cameroun',
+          city: 'Yaoundé',
+          workMode: 'hybrid' as const,
+          employmentType: 'full_time' as const,
+          positionsCount: 2,
+          status: 'published' as const,
+          viewsCount: 40,
+          applicationsCount: 3,
+        },
+      ],
+    };
+
+    // Short queries return empty results
+    expect(rankGlobalSearch(dataset, 'J').totals).toEqual({
+      professionals: 0,
+      companies: 0,
+      jobs: 0,
     });
-    const currentCode = liveTotp.generate();
-    expect(verifyTotpCode(setup.secretBase32, currentCode)).toBe(true);
-    expect(verifyTotpCode(setup.secretBase32, '000000')).toBe(false);
 
-    const rec = generateRecoveryCodes(4);
-    expect(rec.plainCodes).toHaveLength(4);
-    const consumed = consumeRecoveryCode(rec.plainCodes[0], rec.hashedCodes);
-    expect(consumed.matched).toBe(true);
-    expect(consumed.remainingHashes).toHaveLength(3);
-    expect(consumeRecoveryCode(rec.plainCodes[0], consumed.remainingHashes).matched).toBe(false);
+    // Diacritic-free multi-token query matches across all 3 entity types
+    const multi = rankGlobalSearch(dataset, 'Java Yaounde');
+    expect(multi.professionals.map((p) => p.profileId)).toEqual(['prof_1']);
+    expect(multi.companies.map((c) => c.companyId)).toEqual(['comp_1']);
+    expect(multi.jobs.map((j) => j.jobId)).toEqual(['job_1']);
+    expect(multi.totals).toEqual({ professionals: 1, companies: 1, jobs: 1 });
 
-    const sessionJwt = signAuthToken(
-      {
-        sub: 'usr_123',
-        email: 'member@impactconnect.org',
-        firstName: 'Jean',
-        lastName: 'Mbarga',
-        purpose: 'session',
-        tokenVersion: 1,
-        amr: ['pwd', 'otp'],
-        googleLinked: false,
-      },
-      300,
-    );
-    const verified = verifyAuthToken(sessionJwt, 'session');
-    expect(verified.sub).toBe('usr_123');
-    expect(() => verifyAuthToken(sessionJwt, '2fa_setup')).toThrow();
-    expect(() => verifyAuthToken(`${sessionJwt}tamper`, 'session')).toThrow();
+    // Single group match
+    const figma = rankGlobalSearch(dataset, 'figma');
+    expect(figma.professionals.map((p) => p.profileId)).toEqual(['prof_2']);
+    expect(figma.companies).toHaveLength(0);
+    expect(figma.jobs).toHaveLength(0);
   });
 });

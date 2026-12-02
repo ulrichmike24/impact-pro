@@ -38,7 +38,7 @@ beforeEach(async () => {
 });
 
 describe('AlliancePro Firestore Security Rules', () => {
-  it('denies unauthenticated access to private profiles, user PII, applications, and audit logs', async () => {
+  it('allows unauthenticated reads of published public directory docs while denying private, draft, and PII records', async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       await setDoc(doc(db, 'users', 'user_a'), {
@@ -75,12 +75,90 @@ describe('AlliancePro Firestore Security Rules', () => {
         createdAt: new Date(),
         updatedAt: new Date(),
       });
+      await setDoc(doc(db, 'profiles', 'prof_public'), {
+        profileId: 'prof_public',
+        ownerUid: 'user_a',
+        slug: 'alice-public',
+        displayName: 'Alice Public',
+        headline: 'Cloud Architect',
+        profileTypes: ['professional'],
+        country: 'Cameroun',
+        city: 'Yaoundé',
+        visibility: 'public',
+        contactVisibility: 'private',
+        portfolioVisibility: 'public',
+        availabilityVisibility: 'public',
+        status: 'published',
+        verified: true,
+        completionScore: 90,
+        viewsCount: 12,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await setDoc(doc(db, 'companies', 'comp_public'), {
+        companyId: 'comp_public',
+        ownerUid: 'user_a',
+        name: 'HorizonTech',
+        slug: 'horizontech',
+        industry: 'Software',
+        country: 'Cameroun',
+        city: 'Yaoundé',
+        visibility: 'public',
+        status: 'published',
+        verified: true,
+        viewsCount: 5,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await setDoc(doc(db, 'jobs', 'job_draft'), {
+        jobId: 'job_draft',
+        companyId: 'comp_public',
+        ownerUid: 'user_a',
+        companyName: 'HorizonTech',
+        title: 'Internal Draft Role',
+        description: 'Confidential draft role description exceeding 20 chars.',
+        requiredSkills: ['TypeScript'],
+        country: 'Cameroun',
+        city: 'Yaoundé',
+        workMode: 'remote',
+        employmentType: 'full_time',
+        positionsCount: 1,
+        status: 'draft',
+        viewsCount: 0,
+        applicationsCount: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await setDoc(doc(db, 'jobs', 'job_public'), {
+        jobId: 'job_public',
+        companyId: 'comp_public',
+        ownerUid: 'user_a',
+        companyName: 'HorizonTech',
+        title: 'Senior Cloud Engineer',
+        description: 'Published engineering role description exceeding 20 chars.',
+        requiredSkills: ['TypeScript'],
+        country: 'Cameroun',
+        city: 'Yaoundé',
+        workMode: 'hybrid',
+        employmentType: 'full_time',
+        positionsCount: 1,
+        status: 'published',
+        viewsCount: 0,
+        applicationsCount: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
     });
 
     const anonDb = testEnv.unauthenticatedContext().firestore();
     await assertFails(getDoc(doc(anonDb, 'users', 'user_a')));
     await assertFails(getDoc(doc(anonDb, 'profiles', 'prof_private')));
+    await assertFails(getDoc(doc(anonDb, 'jobs', 'job_draft')));
     await assertFails(getDoc(doc(anonDb, 'auditLogs', 'audit_1')));
+
+    await assertSucceeds(getDoc(doc(anonDb, 'profiles', 'prof_public')));
+    await assertSucceeds(getDoc(doc(anonDb, 'companies', 'comp_public')));
+    await assertSucceeds(getDoc(doc(anonDb, 'jobs', 'job_public')));
   });
 
   it('prevents unverified users from creating profiles or companies', async () => {

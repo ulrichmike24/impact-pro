@@ -64,73 +64,17 @@ export default function App() {
           <BrowserRouter>
             <AdminSessionAutoLock />
             <Routes>
-              {/* Public Portal & Google-Auth Protected Network */}
+              {/* Public Portal & Open Directories */}
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<HomePage />} />
-                <Route
-                  path="/professionals"
-                  element={
-                    <ProtectedRoute>
-                      <ProfilesDirectoryPage mode="professional" />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/entrepreneurs"
-                  element={
-                    <ProtectedRoute>
-                      <ProfilesDirectoryPage mode="entrepreneur" />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/companies"
-                  element={
-                    <ProtectedRoute>
-                      <CompaniesDirectoryPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/services"
-                  element={
-                    <ProtectedRoute>
-                      <ServicesDirectoryPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/portfolios"
-                  element={
-                    <ProtectedRoute>
-                      <PortfoliosDirectoryPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/jobs"
-                  element={
-                    <ProtectedRoute>
-                      <JobsDirectoryPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/profile/:profileId"
-                  element={
-                    <ProtectedRoute>
-                      <ProfileDetailPage />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/company/:companyId"
-                  element={
-                    <ProtectedRoute>
-                      <CompanyDetailPage />
-                    </ProtectedRoute>
-                  }
-                />
+                <Route path="/professionals" element={<ProfilesDirectoryPage mode="professional" />} />
+                <Route path="/entrepreneurs" element={<ProfilesDirectoryPage mode="entrepreneur" />} />
+                <Route path="/companies" element={<CompaniesDirectoryPage />} />
+                <Route path="/services" element={<ServicesDirectoryPage />} />
+                <Route path="/portfolios" element={<PortfoliosDirectoryPage />} />
+                <Route path="/jobs" element={<JobsDirectoryPage />} />
+                <Route path="/profile/:profileId" element={<ProfileDetailPage />} />
+                <Route path="/company/:companyId" element={<CompanyDetailPage />} />
                 <Route path="/about" element={<AboutPage />} />
                 <Route path="/contact" element={<ContactPage />} />
 

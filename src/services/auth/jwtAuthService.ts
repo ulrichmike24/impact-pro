@@ -1,62 +1,34 @@
-export interface JwtAuthUser {
-  id: string;
+export interface AuthApiUser {
+  uid: string;
   email: string;
   firstName: string;
   lastName: string;
   phone: string;
-  twoFactorEnabled: boolean;
-  googleLinked: boolean;
-  googleEmail?: string;
-  createdAt: string;
+  preferredLanguage: 'fr' | 'en';
+  accountStatus: 'active' | 'suspended' | 'deletion_requested';
+  profileTypes: string[];
+  onboardingStep: number;
+  onboardingCompleted: boolean;
+  emailVerified: boolean;
 }
 
-export interface RegisterJwtResponse {
-  requires2FASetup: true;
-  setupToken: string;
-  qrCodeDataUrl: string;
-  otpauthUrl: string;
-  manualKey: string;
-  recoveryCodes: string[];
-  user: JwtAuthUser;
+export interface RegisterAccountResponse {
+  ok: true;
+  customToken: string;
+  requiresEmailVerification: boolean;
+  user: AuthApiUser;
 }
 
-export type LoginJwtResponse =
-  | {
-      requires2FA: true;
-      challengeToken: string;
-      user: { email: string; firstName: string };
-    }
-  | {
-      requires2FASetup: true;
-      setupToken: string;
-      qrCodeDataUrl: string;
-      otpauthUrl: string;
-      manualKey: string;
-      user: JwtAuthUser;
-    };
-
-export interface JwtSessionResponse {
-  token: string;
-  user: JwtAuthUser;
+export interface LoginAccountResponse {
+  ok: true;
+  customToken?: string;
+  emailVerified: boolean;
+  user: AuthApiUser;
 }
 
-export type GoogleLoginJwtResponse =
-  | JwtSessionResponse
-  | {
-      requires2FA: true;
-      challengeToken: string;
-      user: { email: string; firstName: string };
-    };
-
-// Held strictly in JS memory (never written to localStorage or sessionStorage)
-let inMemoryJwtToken: string | null = null;
-
-export function getJwtToken(): string | null {
-  return inMemoryJwtToken;
-}
-
-export function setJwtToken(token: string | null): void {
-  inMemoryJwtToken = token;
+export interface GoogleAuthResponse {
+  ok: true;
+  user: AuthApiUser;
 }
 
 export function evaluatePasswordStrength(password: string) {
@@ -78,9 +50,6 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (inMemoryJwtToken && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${inMemoryJwtToken}`);
-  }
 
   const response = await fetch(path, {
     ...options,
@@ -94,97 +63,58 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   return data;
 }
 
-export async function registerWithPassword(input: {
+export async function registerWithPasswordApi(input: {
   firstName: string;
   lastName: string;
   email: string;
   phone?: string;
   password: string;
+  preferredLanguage?: 'fr' | 'en';
   termsAccepted: true;
-}): Promise<RegisterJwtResponse> {
-  return apiRequest<RegisterJwtResponse>('/api/auth/register', {
+}): Promise<RegisterAccountResponse> {
+  return apiRequest<RegisterAccountResponse>('/api/auth/register', {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export async function verify2FASetup(input: {
-  setupToken: string;
-  code: string;
-}): Promise<JwtSessionResponse> {
-  const res = await apiRequest<JwtSessionResponse>('/api/auth/2fa/verify-setup', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-  setJwtToken(res.token);
-  return res;
-}
-
-export async function loginWithPassword(input: {
-  email: string;
-  password: string;
-}): Promise<LoginJwtResponse> {
-  return apiRequest<LoginJwtResponse>('/api/auth/login', {
+export async function loginWithPasswordApi(
+  input: { email: string; password: string } | { firebaseIdToken: string },
+): Promise<LoginAccountResponse> {
+  return apiRequest<LoginAccountResponse>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export async function verify2FACode(input: {
-  challengeToken: string;
-  code: string;
-}): Promise<JwtSessionResponse> {
-  const res = await apiRequest<JwtSessionResponse>('/api/auth/2fa/verify', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-  setJwtToken(res.token);
-  return res;
-}
-
-export async function fetchCurrentJwtUser(): Promise<JwtAuthUser | null> {
-  if (!inMemoryJwtToken) return null;
-  try {
-    const res = await apiRequest<{ user: JwtAuthUser }>('/api/auth/me', {
-      method: 'GET',
-    });
-    return res.user;
-  } catch {
-    setJwtToken(null);
-    return null;
-  }
-}
-
-export async function linkGoogleToJwtAccount(firebaseIdToken: string): Promise<JwtSessionResponse> {
-  const res = await apiRequest<JwtSessionResponse>('/api/auth/link-google', {
+export async function loginWithGoogleApi(firebaseIdToken: string): Promise<GoogleAuthResponse> {
+  return apiRequest<GoogleAuthResponse>('/api/auth/google-login', {
     method: 'POST',
     body: JSON.stringify({ firebaseIdToken }),
   });
-  setJwtToken(res.token);
-  return res;
 }
 
-export async function loginWithLinkedGoogle(firebaseIdToken: string): Promise<GoogleLoginJwtResponse> {
-  const res = await apiRequest<GoogleLoginJwtResponse>('/api/auth/google-login', {
+export async function linkGoogleApi(firebaseIdToken: string): Promise<GoogleAuthResponse> {
+  return apiRequest<GoogleAuthResponse>('/api/auth/link-google', {
     method: 'POST',
     body: JSON.stringify({ firebaseIdToken }),
   });
-  if ('token' in res) {
-    setJwtToken(res.token);
-  }
-  return res;
 }
 
-export async function logoutJwtSession(): Promise<void> {
-  const token = inMemoryJwtToken;
-  setJwtToken(null);
-  if (!token) return;
+export async function requestPasswordResetApi(email: string): Promise<void> {
+  await apiRequest<{ ok: true }>('/api/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function logoutApi(firebaseIdToken?: string | null): Promise<void> {
   try {
     await fetch('/api/auth/logout', {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
+      headers: firebaseIdToken ? { Authorization: `Bearer ${firebaseIdToken}` } : undefined,
     });
   } catch {
-    // ignore network failure on logout
+    // Ignore network failure during logout
   }
 }

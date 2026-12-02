@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Building2, CheckCircle2, MapPin, Globe, Mail } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useAuth } from '../../contexts/AuthContext';
 import { fetchCompanyById } from '../../services/companies/companyService';
 import { fetchPublishedJobs } from '../../services/jobs/jobService';
 import type { Company, JobListing } from '../../types/domain';
@@ -10,6 +11,7 @@ import { sanitizeExternalUrl } from '../../utils/helpers';
 export const CompanyDetailPage: React.FC = () => {
   const { companyId } = useParams<{ companyId: string }>();
   const { lang, t } = useLanguage();
+  const { firebaseUser, isEmailVerified } = useAuth();
   const [company, setCompany] = useState<Company | null>(null);
   const [jobs, setJobs] = useState<JobListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -67,10 +69,22 @@ export const CompanyDetailPage: React.FC = () => {
                 </a>
               )}
               {company.publicEmail && (
-                <span className="inline-flex items-center gap-1 break-all">
-                  <Mail className="w-3.5 h-3.5 shrink-0" />
-                  {company.publicEmail}
-                </span>
+                firebaseUser && isEmailVerified ? (
+                  <span className="inline-flex items-center gap-1 break-all">
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                    {company.publicEmail}
+                  </span>
+                ) : (
+                  <Link
+                    to="/login"
+                    className="inline-flex items-center gap-1 text-[#1D4ED8] font-semibold hover:underline"
+                  >
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                    {lang === 'fr'
+                      ? 'Connectez-vous pour voir l’e-mail'
+                      : 'Sign in to view email'}
+                  </Link>
+                )
               )}
             </div>
           </div>

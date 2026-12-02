@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { fetchPublicProfiles, fetchPublicProjects } from '../../services/profiles/profileService';
 import { fetchPublicCompanies } from '../../services/companies/companyService';
 import { fetchPublishedJobs } from '../../services/jobs/jobService';
-import { adminSeedStarterCatalog, fetchCategories, fetchSkillTaxonomy } from '../../services/admin/adminService';
+import { fetchCategories, fetchSkillTaxonomy } from '../../services/admin/adminService';
 import type { PublicProfile, Company, JobListing, PortfolioProject, CategoryItem, SkillTaxonomyItem } from '../../types/domain';
 import { SafeImage } from '../../components/common/SafeImage';
 
@@ -14,11 +14,7 @@ export const HomePage: React.FC = () => {
   const { lang, setLang, t } = useLanguage();
   const {
     firebaseUser,
-    jwtUser,
     isEmailVerified,
-    isAdmin,
-    linkGoogleToCurrentJwt,
-    signInWithLinkedGoogle,
   } = useAuth();
   const navigate = useNavigate();
 
@@ -31,9 +27,6 @@ export const HomePage: React.FC = () => {
   const [skills, setSkills] = useState<SkillTaxonomyItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
-  const [seeding, setSeeding] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState('');
 
   const isAuthenticated = Boolean(firebaseUser && isEmailVerified);
 
@@ -63,50 +56,8 @@ export const HomePage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (isAuthenticated) {
-      void loadData();
-    } else {
-      setLoading(false);
-      setLoadError(false);
-      setProfiles([]);
-      setCompanies([]);
-      setJobs([]);
-      setProjects([]);
-      setCategories([]);
-      setSkills([]);
-    }
+    void loadData();
   }, [isAuthenticated]);
-
-  const handleGoogleAccess = async () => {
-    setAuthError('');
-    setAuthBusy(true);
-    try {
-      if (jwtUser) {
-        await linkGoogleToCurrentJwt();
-      } else {
-        const res = await signInWithLinkedGoogle();
-        if (res.status === 'requires_2fa') {
-          navigate('/login');
-        }
-      }
-    } catch (err) {
-      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
-      const msg = err instanceof Error ? err.message : '';
-      if (code === 'auth/popup-closed-by-user') {
-        setAuthError(t.auth.popupClosed);
-      } else if (msg === 'ACCOUNT_CREATION_REQUIRED') {
-        setAuthError(
-          lang === 'fr'
-            ? 'Veuillez d’abord créer votre compte (e-mail, mot de passe fort et 2FA) avant de continuer avec Google.'
-            : 'Please create your account (email, strong password, and 2FA) first before continuing with Google.',
-        );
-      } else {
-        setAuthError(msg || 'Google Sign-In failed');
-      }
-    } finally {
-      setAuthBusy(false);
-    }
-  };
 
   const handleHeroSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,20 +65,8 @@ export const HomePage: React.FC = () => {
     navigate(q ? `/professionals?q=${encodeURIComponent(q)}` : '/professionals');
   };
 
-  const handleSeed = async () => {
-    if (!firebaseUser) return;
-    setSeeding(true);
-    try {
-      await adminSeedStarterCatalog(firebaseUser.uid);
-      await loadData();
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   const featuredPros = profiles.filter((p) => p.profileTypes?.includes('professional')).slice(0, 3);
   const featuredEntrepreneurs = profiles.filter((p) => p.profileTypes?.includes('entrepreneur')).slice(0, 3);
-  const isCatalogEmpty = !loading && !loadError && profiles.length === 0 && companies.length === 0 && jobs.length === 0;
 
   return (
     <div>
@@ -397,66 +336,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {!isAuthenticated ? (
-        <section className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 sm:py-12">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-10 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div className="space-y-2.5 max-w-2xl">
-              <h2 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A]">
-                {jwtUser
-                  ? lang === 'fr'
-                    ? 'Liez votre compte Google pour ouvrir les répertoires'
-                    : 'Link your Google account to unlock directories'
-                  : lang === 'fr'
-                  ? 'Connectez-vous ou créez votre compte pour accéder au réseau'
-                  : 'Sign in or create your account to access the network'}
-              </h2>
-              <p className="text-sm sm:text-base text-slate-700 leading-relaxed">
-                {jwtUser
-                  ? lang === 'fr'
-                    ? `Votre compte (${jwtUser.email}) est vérifié. Cliquez sur « Continuer avec Google » pour accéder aux répertoires.`
-                    : `Your account (${jwtUser.email}) is verified. Click "Continue with Google" to access directories.`
-                  : lang === 'fr'
-                  ? 'Créez d’abord votre compte personnel, puis accédez aux profils, entreprises, services et opportunités du réseau.'
-                  : 'Create your personal account first, then explore profiles, companies, services, and network opportunities.'}
-              </p>
-              {authError && (
-                <div className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                  {authError}
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col sm:flex-row gap-3 shrink-0">
-              {jwtUser ? (
-                <button
-                  type="button"
-                  onClick={handleGoogleAccess}
-                  disabled={authBusy}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors disabled:opacity-60 min-h-[46px] whitespace-nowrap"
-                >
-                  {authBusy ? t.common.loading : t.auth.googleBtn}
-                </button>
-              ) : (
-                <>
-                  <Link
-                    to="/login"
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-[#142B4A] hover:bg-[#1e3d68] rounded-lg transition-colors min-h-[46px] whitespace-nowrap"
-                  >
-                    {t.nav.login}
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="inline-flex items-center justify-center px-5 py-3 text-sm font-semibold text-[#142B4A] border border-slate-300 bg-white hover:bg-slate-50 rounded-lg transition-colors min-h-[46px] whitespace-nowrap"
-                  >
-                    {t.nav.register}
-                  </Link>
-                </>
-              )}
-            </div>
-          </div>
-        </section>
-      ) : (
-        <>
-          {/* Connection Error Banner */}
+      {/* Connection Error Banner */}
           {loadError && (
             <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
               <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -472,38 +352,6 @@ export const HomePage: React.FC = () => {
                 >
                   {lang === 'fr' ? 'Réessayer' : 'Retry'}
                 </button>
-              </div>
-            </section>
-          )}
-
-          {/* Empty Catalog Banner if DB not yet seeded */}
-          {isCatalogEmpty && (
-            <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-8 sm:pt-10">
-              <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <p className="text-sm text-slate-700 max-w-2xl">{t.home.emptyCatalogNote}</p>
-                <div className="flex items-center gap-3 shrink-0">
-                  {isAdmin ? (
-                    <button
-                      type="button"
-                      onClick={handleSeed}
-                      disabled={seeding}
-                      className="px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] disabled:opacity-60 whitespace-nowrap"
-                    >
-                      {seeding
-                        ? t.common.loading
-                        : lang === 'fr'
-                        ? 'Initialiser le catalogue'
-                        : 'Initialize Starter Catalog'}
-                    </button>
-                  ) : (
-                    <Link
-                      to="/register"
-                      className="px-4 py-2 text-xs font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] whitespace-nowrap"
-                    >
-                      {t.hero.ctaPrimary}
-                    </Link>
-                  )}
-                </div>
               </div>
             </section>
           )}
@@ -808,8 +656,6 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         </section>
-      )}
-        </>
       )}
 
       {/* How It Works */}

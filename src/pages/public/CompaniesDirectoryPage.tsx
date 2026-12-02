@@ -1,19 +1,26 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Building2, CheckCircle2, MapPin, Search } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { fetchPublicCompanies } from '../../services/companies/companyService';
 import type { Company } from '../../types/domain';
+import { normalizeSearchText } from '../../services/search/globalSearchService';
 
 export const CompaniesDirectoryPage: React.FC = () => {
   const { lang, t } = useLanguage();
+  const [searchParams] = useSearchParams();
   const [companies, setCompanies] = useState<Company[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchParams.get('q') || '');
   const [country, setCountry] = useState('');
   const [industry, setIndustry] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 9;
+
+  useEffect(() => {
+    setSearch(searchParams.get('q') || '');
+    setPage(1);
+  }, [searchParams]);
 
   useEffect(() => {
     fetchPublicCompanies(80)
@@ -23,8 +30,14 @@ export const CompaniesDirectoryPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     return companies.filter((c) => {
-      if (search && !c.name.toLowerCase().includes(search.toLowerCase()) && !c.description?.toLowerCase().includes(search.toLowerCase())) {
-        return false;
+      if (search.trim()) {
+        const tokens = normalizeSearchText(search).split(' ').filter(Boolean);
+        const haystack = normalizeSearchText(
+          [c.name, c.industry, c.city, c.country, c.description || ''].join(' '),
+        );
+        if (!tokens.every((tok) => haystack.includes(tok))) {
+          return false;
+        }
       }
       if (country && !c.country.toLowerCase().includes(country.toLowerCase())) return false;
       if (industry && !c.industry.toLowerCase().includes(industry.toLowerCase())) return false;

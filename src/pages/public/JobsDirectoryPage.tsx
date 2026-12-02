@@ -13,6 +13,7 @@ import { fetchMyProfiles, uploadPrivateCv } from '../../services/profiles/profil
 import { fetchCompanyById } from '../../services/companies/companyService';
 import type { JobListing } from '../../types/domain';
 import { applicationSchema } from '../../schemas/validation';
+import { normalizeSearchText } from '../../services/search/globalSearchService';
 
 export const JobsDirectoryPage: React.FC = () => {
   const { lang, t } = useLanguage();
@@ -25,7 +26,7 @@ export const JobsDirectoryPage: React.FC = () => {
   const [selectedJob, setSelectedJob] = useState<JobListing | null>(null);
   const detailRef = useRef<HTMLDivElement | null>(null);
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(searchParams.get('q') || '');
   const [country, setCountry] = useState('');
   const [workMode, setWorkMode] = useState('');
   const [employmentType, setEmploymentType] = useState('');
@@ -36,6 +37,15 @@ export const JobsDirectoryPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [applyError, setApplyError] = useState('');
   const [applySuccess, setApplySuccess] = useState(false);
+
+  useEffect(() => {
+    const qParam = searchParams.get('q');
+    if (qParam !== null) {
+      setSearch(qParam);
+    } else if (!searchParams.get('jobId')) {
+      setSearch('');
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +70,8 @@ export const JobsDirectoryPage: React.FC = () => {
         if (firebaseUser && isEmailVerified) {
           const saved = await fetchSavedJobIds(firebaseUser.uid);
           if (active) setSavedIds(saved);
+        } else if (active) {
+          setSavedIds([]);
         }
       } finally {
         if (active) setLoading(false);
@@ -73,15 +85,22 @@ export const JobsDirectoryPage: React.FC = () => {
 
   const filtered = useMemo(() => {
     if (!search.trim()) return jobs;
-    const q = search.toLowerCase();
-    return jobs.filter(
-      (j) =>
-        j.title.toLowerCase().includes(q) ||
-        j.companyName.toLowerCase().includes(q) ||
-        j.city.toLowerCase().includes(q) ||
-        j.requiredSkills.some((s) => s.toLowerCase().includes(q)),
-    );
+    const tokens = normalizeSearchText(search).split(' ').filter(Boolean);
+    return jobs.filter((j) => {
+      const haystack = normalizeSearchText(
+        [j.title, j.companyName, j.city, j.country, j.description, ...j.requiredSkills].join(' '),
+      );
+      return tokens.every((tok) => haystack.includes(tok));
+    });
   }, [jobs, search]);
+
+  useEffect(() => {
+    if (!searchParams.get('jobId') && filtered.length > 0) {
+      if (!selectedJob || !filtered.some((j) => j.jobId === selectedJob.jobId)) {
+        setSelectedJob(filtered[0]);
+      }
+    }
+  }, [filtered, selectedJob, searchParams]);
 
   const handleToggleSave = async (jobId: string) => {
     if (!firebaseUser || !isEmailVerified) return;

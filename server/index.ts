@@ -1,10 +1,8 @@
 import express from 'express';
 import { createAuthRouter } from './authRoutes.ts';
-import { getAuthDb } from './authDb.ts';
+import { isFirebaseAdminConfigured } from './firebaseAdmin.ts';
 
 export function createAuthApp() {
-  getAuthDb();
-
   const app = express();
   app.disable('x-powered-by');
   app.use((_req, res, next) => {
@@ -16,7 +14,12 @@ export function createAuthApp() {
   app.use(express.json({ limit: '64kb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'auth' });
+    res.json({
+      ok: true,
+      service: 'auth',
+      node: process.version,
+      firebaseAdminConfigured: isFirebaseAdminConfigured(),
+    });
   });
 
   app.use('/api/auth', createAuthRouter());

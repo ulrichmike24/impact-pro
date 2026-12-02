@@ -225,17 +225,33 @@ export const ProfileDetailPage: React.FC = () => {
               {t.status[profile.availability]}
             </div>
           )}
-          {profile.contactVisibility === 'public' && profile.publicEmail && (
-            <span className="inline-flex items-center gap-1.5 break-all">
-              <Mail className="w-3.5 h-3.5 shrink-0" />
-              {profile.publicEmail}
-            </span>
-          )}
-          {profile.contactVisibility === 'public' && profile.publicPhone && (
-            <span className="inline-flex items-center gap-1.5">
-              <Phone className="w-3.5 h-3.5 shrink-0" />
-              {profile.publicPhone}
-            </span>
+          {profile.contactVisibility === 'public' && (profile.publicEmail || profile.publicPhone) && (
+            firebaseUser && isEmailVerified ? (
+              <>
+                {profile.publicEmail && (
+                  <span className="inline-flex items-center gap-1.5 break-all">
+                    <Mail className="w-3.5 h-3.5 shrink-0" />
+                    {profile.publicEmail}
+                  </span>
+                )}
+                {profile.publicPhone && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone className="w-3.5 h-3.5 shrink-0" />
+                    {profile.publicPhone}
+                  </span>
+                )}
+              </>
+            ) : (
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1.5 text-[#1D4ED8] font-semibold hover:underline"
+              >
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                {lang === 'fr'
+                  ? 'Connectez-vous pour voir les coordonnées'
+                  : 'Sign in to view contact details'}
+              </Link>
+            )
           )}
           {profile.links?.website && sanitizeExternalUrl(profile.links.website) && (
             <a

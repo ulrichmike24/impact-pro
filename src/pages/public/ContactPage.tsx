@@ -7,58 +7,17 @@ import { contactSchema } from '../../schemas/validation';
 import { submitContactMessage } from '../../services/admin/adminService';
 
 export const ContactPage: React.FC = () => {
-  const { firebaseUser, jwtUser, isEmailVerified, linkGoogleToCurrentJwt, signInWithLinkedGoogle } = useAuth();
+  const { firebaseUser, isEmailVerified } = useAuth();
   const { lang, t } = useLanguage();
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [name, setName] = useState(firebaseUser?.displayName || '');
+  const [email, setEmail] = useState(firebaseUser?.email || '');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
 
   const isAuthenticated = Boolean(firebaseUser && isEmailVerified);
-
-  const handleGoogleAuth = async () => {
-    setError('');
-    setAuthBusy(true);
-    try {
-      if (jwtUser) {
-        const res = await linkGoogleToCurrentJwt();
-        if (!name && res.firebaseUser.displayName) setName(res.firebaseUser.displayName);
-        if (!email && res.firebaseUser.email) setEmail(res.firebaseUser.email);
-      } else {
-        const res = await signInWithLinkedGoogle();
-        if (res.status === 'authenticated') {
-          if (!name && res.firebaseUser.displayName) setName(res.firebaseUser.displayName);
-          if (!email && res.firebaseUser.email) setEmail(res.firebaseUser.email);
-        } else {
-          setError(
-            lang === 'fr'
-              ? 'Veuillez finaliser la vérification 2FA sur la page de connexion.'
-              : 'Please complete 2FA verification on the sign-in page.',
-          );
-        }
-      }
-    } catch (err) {
-      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
-      const msg = err instanceof Error ? err.message : '';
-      if (code === 'auth/popup-closed-by-user') {
-        setError(t.auth.popupClosed);
-      } else if (msg === 'ACCOUNT_CREATION_REQUIRED') {
-        setError(
-          lang === 'fr'
-            ? 'Créez d’abord un compte (e-mail, mot de passe fort et 2FA) avant d’utiliser Google.'
-            : 'Please create an account (email, strong password, and 2FA) first before using Google.',
-        );
-      } else {
-        setError(msg || 'Google Sign-In failed');
-      }
-    } finally {
-      setAuthBusy(false);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,25 +58,22 @@ export const ContactPage: React.FC = () => {
         {!isAuthenticated ? (
           <div className="space-y-4">
             <p className="text-sm text-slate-700 leading-relaxed">
-              {jwtUser
+              {firebaseUser && !isEmailVerified
                 ? lang === 'fr'
-                  ? 'Liez votre compte Google pour envoyer votre message de façon authentifiée.'
-                  : 'Link your Google account to submit an authenticated message.'
+                  ? 'Vérifiez votre adresse e-mail avant d’envoyer un message à l’équipe.'
+                  : 'Verify your email address before contacting the team.'
                 : lang === 'fr'
                 ? 'Connectez-vous ou créez un compte avant d’écrire à l’équipe.'
                 : 'Sign in or create an account before contacting the team.'}
             </p>
-            {error && <div className="text-xs font-medium text-red-700">{error}</div>}
             <div className="flex flex-wrap gap-3">
-              {jwtUser ? (
-                <button
-                  type="button"
-                  onClick={handleGoogleAuth}
-                  disabled={authBusy}
-                  className="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg disabled:opacity-60 min-h-[44px]"
+              {firebaseUser && !isEmailVerified ? (
+                <Link
+                  to="/verify-email"
+                  className="inline-flex items-center justify-center px-5 py-2.5 text-sm font-semibold bg-[#142B4A] hover:bg-[#1e3d68] text-white rounded-lg min-h-[44px]"
                 >
-                  {authBusy ? t.common.loading : t.auth.googleBtn}
-                </button>
+                  {lang === 'fr' ? 'Vérifier mon e-mail' : 'Verify my email'}
+                </Link>
               ) : (
                 <>
                   <Link

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MailCheck, RefreshCw } from 'lucide-react';
+import { MailCheck, RefreshCw, Send } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 export const VerifyEmailPage: React.FC = () => {
-  const { firebaseUser, reloadUser, signInWithGoogle, signOut } = useAuth();
+  const { firebaseUser, reloadUser, resendVerificationEmail, linkGoogleToAccount, signOut } = useAuth();
   const { lang, t } = useLanguage();
   const navigate = useNavigate();
 
@@ -22,10 +22,27 @@ export const VerifyEmailPage: React.FC = () => {
       } else {
         setStatusMsg(
           lang === 'fr'
-            ? 'Connectez-vous avec Google pour obtenir une vérification immédiate de votre compte.'
-            : 'Sign in with Google for immediate verified account access.',
+            ? 'Votre e-mail n’est pas encore vérifié. Cliquez sur le lien reçu par e-mail ou continuez avec Google.'
+            : 'Your email is not verified yet. Click the verification link in your inbox or continue with Google.',
         );
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setBusy(true);
+    setStatusMsg('');
+    try {
+      await resendVerificationEmail();
+      setStatusMsg(
+        lang === 'fr'
+          ? 'Un nouvel e-mail de vérification a été envoyé à votre adresse.'
+          : 'A new verification email has been sent to your address.',
+      );
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Unable to resend verification email.');
     } finally {
       setBusy(false);
     }
@@ -54,17 +71,46 @@ export const VerifyEmailPage: React.FC = () => {
           <button
             type="button"
             disabled={busy}
+            onClick={handleCheck}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] min-h-[44px]"
+          >
+            <RefreshCw className="w-4 h-4" />
+            {t.auth.checkVerification}
+          </button>
+
+          {firebaseUser && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleResend}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 min-h-[44px]"
+            >
+              <Send className="w-4 h-4" />
+              {lang === 'fr' ? 'Renvoyer l’e-mail' : 'Resend email'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={busy}
             onClick={async () => {
               setBusy(true);
               setStatusMsg('');
               try {
-                await signInWithGoogle();
+                await linkGoogleToAccount();
                 navigate('/register', { replace: true });
               } catch (err) {
-                const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+                const code =
+                  typeof err === 'object' && err !== null && 'code' in err
+                    ? String((err as { code: unknown }).code)
+                    : '';
                 setStatusMsg(
                   code === 'auth/popup-closed-by-user'
                     ? t.auth.popupClosed
+                    : code === 'auth/credential-already-in-use'
+                    ? lang === 'fr'
+                      ? 'Ce compte Google est déjà associé à un autre compte.'
+                      : 'This Google account is already linked to another account.'
                     : err instanceof Error
                     ? err.message
                     : 'Google Sign-In failed',
@@ -73,19 +119,11 @@ export const VerifyEmailPage: React.FC = () => {
                 setBusy(false);
               }
             }}
-            className="w-full sm:w-auto px-4 py-2.5 text-sm font-semibold bg-[#142B4A] text-white rounded-lg hover:bg-[#1e3d68] min-h-[44px]"
+            className="w-full sm:w-auto px-4 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg text-[#142B4A] hover:bg-slate-50 min-h-[44px]"
           >
             {t.auth.googleBtn}
           </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleCheck}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50 min-h-[44px]"
-          >
-            <RefreshCw className="w-4 h-4" />
-            {t.auth.checkVerification}
-          </button>
+
           <button
             type="button"
             onClick={() => signOut().then(() => navigate('/login'))}

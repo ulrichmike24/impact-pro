@@ -3,6 +3,11 @@ import {
   User,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithCustomToken,
+  signInWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  linkWithPopup,
   GoogleAuthProvider,
   signOut as firebaseSignOut,
 } from 'firebase/auth';
@@ -16,48 +21,44 @@ import {
   onSnapshot,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../services/firebase/config';
-import type { UserAccount, LanguageCode, ProfileType } from '../types/domain';
+import type { UserAccount, ProfileType } from '../types/domain';
 import { BOOTSTRAP_ADMIN_EMAIL } from '../utils/i18n';
 import { hashAdminPassphrase, verifyAdminPassphrase } from '../utils/adminCrypto';
 import {
-  linkGoogleToJwtAccount,
-  loginWithLinkedGoogle,
-  loginWithPassword,
-  logoutJwtSession,
-  registerWithPassword,
-  verify2FACode,
-  verify2FASetup,
-  type JwtAuthUser,
-  type LoginJwtResponse,
-  type RegisterJwtResponse,
+  linkGoogleApi,
+  loginWithGoogleApi,
+  loginWithPasswordApi,
+  logoutApi,
+  registerWithPasswordApi,
+  requestPasswordResetApi,
 } from '../services/auth/jwtAuthService';
 
 interface AuthContextValue {
   firebaseUser: User | null;
   userAccount: UserAccount | null;
-  jwtUser: JwtAuthUser | null;
   loading: boolean;
   isAdmin: boolean;
   isAdminSessionUnlocked: boolean;
   adminCredentialConfigured: boolean | null;
   isEmailVerified: boolean;
   signInWithGoogle: () => Promise<User>;
-  registerJwtAccount: (input: {
+  registerWithEmailPassword: (input: {
     firstName: string;
     lastName: string;
     email: string;
     phone?: string;
     password: string;
+    preferredLanguage?: 'fr' | 'en';
     termsAccepted: true;
-  }) => Promise<RegisterJwtResponse>;
-  verifyJwt2FASetup: (input: { setupToken: string; code: string }) => Promise<JwtAuthUser>;
-  loginJwtAccount: (input: { email: string; password: string }) => Promise<LoginJwtResponse>;
-  verifyJwt2FAChallenge: (input: { challengeToken: string; code: string }) => Promise<JwtAuthUser>;
-  linkGoogleToCurrentJwt: () => Promise<{ firebaseUser: User; jwtUser: JwtAuthUser }>;
-  signInWithLinkedGoogle: () => Promise<
-    | { status: 'authenticated'; firebaseUser: User; jwtUser: JwtAuthUser }
-    | { status: 'requires_2fa'; challengeToken: string; email: string; firstName: string }
-  >;
+  }) => Promise<{ user: User; emailVerificationSent: boolean }>;
+  signInWithEmailPassword: (input: {
+    email: string;
+    password: string;
+  }) => Promise<{ user: User; emailVerified: boolean }>;
+  resendVerificationEmail: () => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  linkGoogleToAccount: () => Promise<User>;
+  signInWithLinkedGoogle: () => Promise<User>;
   reloadUser: () => Promise<boolean>;
   signOut: () => Promise<void>;
   verifyAndUnlockAdmin: (params: { email: string; password: string }) => Promise<void>;
@@ -75,7 +76,6 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [userAccount, setUserAccount] = useState<UserAccount | null>(null);
-  const [jwtUser, setJwtUser] = useState<JwtAuthUser | null>(null);
   const [isAdminDoc, setIsAdminDoc] = useState(false);
   const [adminDocData, setAdminDocData] = useState<{
     accessHash?: string;
@@ -247,89 +247,169 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return cred.user;
   };
 
-  const registerJwtAccount = async (input: {
+  const registerWithEmailPassword = async (input: {
     firstName: string;
     lastName: string;
     email: string;
     phone?: string;
     password: string;
+    preferredLanguage?: 'fr' | 'en';
     termsAccepted: true;
   }) => {
-    return registerWithPassword(input);
-  };
+    const res = await registerWithPasswordApi(input);
+    const cred = await signInWithCustomToken(auth, res.customToken);
 
-  const verifyJwt2FASetup = async (input: { setupToken: string; code: string }) => {
-    const session = await verify2FASetup(input);
-    setJwtUser(session.user);
-    return session.user;
-  };
-
-  const loginJwtAccount = async (input: { email: string; password: string }) => {
-    return loginWithPassword(input);
-  };
-
-  const verifyJwt2FAChallenge = async (input: { challengeToken: string; code: string }) => {
-    const session = await verify2FACode(input);
-    setJwtUser(session.user);
-    return session.user;
-  };
-
-  const linkGoogleToCurrentJwt = async () => {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    const cred = await signInWithPopup(auth, provider);
+    let emailVerificationSent = false;
     try {
-      const idToken = await cred.user.getIdToken();
-      const linked = await linkGoogleToJwtAccount(idToken);
-      setJwtUser(linked.user);
-      if (cred.user.emailVerified) {
-        await ensureUserAccountDoc(cred.user, {
-          firstName: linked.user.firstName,
-          lastName: linked.user.lastName,
-          phone: linked.user.phone,
-        });
+      await sendEmailVerification(cred.user);
+      emailVerificationSent = true;
+    } catch {
+      // Verification email can still be re-requested or user can verify with Google
+    }
+
+    setFirebaseUser(cred.user);
+    setEmailVerifiedState(Boolean(cred.user.emailVerified));
+
+    return {
+      user: cred.user,
+      emailVerificationSent,
+    };
+  };
+
+  const signInWithEmailPassword = async (input: { email: string; password: string }) => {
+    const normalizedEmail = input.email.trim().toLowerCase();
+    try {
+      const res = await loginWithPasswordApi({ email: normalizedEmail, password: input.password });
+      if (res.customToken) {
+        const cred = await signInWithCustomToken(auth, res.customToken);
+        setFirebaseUser(cred.user);
+        setEmailVerifiedState(Boolean(cred.user.emailVerified));
+        if (cred.user.emailVerified) {
+          await ensureUserAccountDoc(cred.user);
+        }
+        return {
+          user: cred.user,
+          emailVerified: Boolean(cred.user.emailVerified),
+        };
       }
-      return { firebaseUser: cred.user, jwtUser: linked.user };
-    } catch (error) {
-      await firebaseSignOut(auth);
-      throw error;
+    } catch (apiErr) {
+      const apiMsg = apiErr instanceof Error ? apiErr.message : '';
+      if (
+        apiMsg === 'INVALID_CREDENTIALS' ||
+        apiMsg === 'ACCOUNT_DISABLED' ||
+        apiMsg === 'ACCOUNT_SUSPENDED' ||
+        apiMsg === 'TOO_MANY_REQUESTS'
+      ) {
+        throw apiErr;
+      }
+      // Fallback to Firebase Client SDK sign-in if server endpoint is unavailable
+      const cred = await signInWithEmailAndPassword(auth, normalizedEmail, input.password);
+      try {
+        const idToken = await cred.user.getIdToken();
+        await loginWithPasswordApi({ firebaseIdToken: idToken });
+      } catch (sessionErr) {
+        const msg = sessionErr instanceof Error ? sessionErr.message : '';
+        if (msg === 'ACCOUNT_SUSPENDED') {
+          await firebaseSignOut(auth);
+          throw sessionErr;
+        }
+      }
+      setFirebaseUser(cred.user);
+      setEmailVerifiedState(Boolean(cred.user.emailVerified));
+      if (cred.user.emailVerified) {
+        await ensureUserAccountDoc(cred.user);
+      }
+      return {
+        user: cred.user,
+        emailVerified: Boolean(cred.user.emailVerified),
+      };
+    }
+
+    const cred = await signInWithEmailAndPassword(auth, normalizedEmail, input.password);
+    setFirebaseUser(cred.user);
+    setEmailVerifiedState(Boolean(cred.user.emailVerified));
+    return {
+      user: cred.user,
+      emailVerified: Boolean(cred.user.emailVerified),
+    };
+  };
+
+  const resendVerificationEmail = async () => {
+    if (!auth.currentUser) {
+      throw new Error('AUTH_REQUIRED');
+    }
+    await sendEmailVerification(auth.currentUser);
+  };
+
+  const sendPasswordReset = async (email: string) => {
+    const normalized = email.trim().toLowerCase();
+    try {
+      await sendPasswordResetEmail(auth, normalized);
+    } catch (err) {
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (code === 'auth/invalid-email') {
+        throw new Error('INVALID_EMAIL');
+      }
+      if (code === 'auth/too-many-requests') {
+        throw new Error('TOO_MANY_REQUESTS');
+      }
+      // Fallback to server password reset route if client provider returns generic issue
+      await requestPasswordResetApi(normalized);
     }
   };
 
-  const signInWithLinkedGoogle = async (): Promise<
-    | { status: 'authenticated'; firebaseUser: User; jwtUser: JwtAuthUser }
-    | { status: 'requires_2fa'; challengeToken: string; email: string; firstName: string }
-  > => {
+  const linkGoogleToAccount = async () => {
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    const current = auth.currentUser;
+    const cred = current
+      ? await linkWithPopup(current, provider)
+      : await signInWithPopup(auth, provider);
+
+    await cred.user.reload();
+    const idToken = await cred.user.getIdToken(true);
+    try {
+      await linkGoogleApi(idToken);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'ACCOUNT_SUSPENDED' || msg === 'GOOGLE_EMAIL_NOT_VERIFIED') {
+        await firebaseSignOut(auth);
+        throw err;
+      }
+    }
+
+    setFirebaseUser(cred.user);
+    setEmailVerifiedState(Boolean(cred.user.emailVerified));
+    if (cred.user.emailVerified) {
+      await ensureUserAccountDoc(cred.user);
+    }
+    return cred.user;
+  };
+
+  const signInWithLinkedGoogle = async () => {
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     const cred = await signInWithPopup(auth, provider);
     try {
       const idToken = await cred.user.getIdToken();
-      const res = await loginWithLinkedGoogle(idToken);
-      if ('requires2FA' in res) {
-        return {
-          status: 'requires_2fa',
-          challengeToken: res.challengeToken,
-          email: res.user.email,
-          firstName: res.user.firstName,
-        };
-      }
-      setJwtUser(res.user);
+      await loginWithGoogleApi(idToken);
+      setFirebaseUser(cred.user);
+      setEmailVerifiedState(Boolean(cred.user.emailVerified));
       if (cred.user.emailVerified) {
-        await ensureUserAccountDoc(cred.user, {
-          firstName: res.user.firstName,
-          lastName: res.user.lastName,
-          phone: res.user.phone,
-        });
+        await ensureUserAccountDoc(cred.user);
       }
-      return {
-        status: 'authenticated',
-        firebaseUser: cred.user,
-        jwtUser: res.user,
-      };
+      return cred.user;
     } catch (error) {
-      await firebaseSignOut(auth);
-      throw error;
+      const msg = error instanceof Error ? error.message : '';
+      if (msg === 'ACCOUNT_CREATION_REQUIRED' || msg === 'ACCOUNT_SUSPENDED' || msg === 'GOOGLE_EMAIL_NOT_VERIFIED') {
+        await firebaseSignOut(auth);
+        throw error;
+      }
+      if (cred.user.emailVerified) {
+        await ensureUserAccountDoc(cred.user);
+      }
+      return cred.user;
     }
   };
 
@@ -350,8 +430,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     setAdminUnlockedUid(null);
-    setJwtUser(null);
-    await Promise.allSettled([logoutJwtSession(), firebaseSignOut(auth)]);
+    let token: string | null = null;
+    try {
+      token = auth.currentUser ? await auth.currentUser.getIdToken() : null;
+    } catch {
+      token = null;
+    }
+    await Promise.allSettled([logoutApi(token), firebaseSignOut(auth)]);
   };
 
   const lockAdminSession = useCallback(() => {
@@ -497,18 +582,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         firebaseUser,
         userAccount,
-        jwtUser,
         loading,
         isAdmin,
         isAdminSessionUnlocked,
         adminCredentialConfigured,
         isEmailVerified,
         signInWithGoogle,
-        registerJwtAccount,
-        verifyJwt2FASetup,
-        loginJwtAccount,
-        verifyJwt2FAChallenge,
-        linkGoogleToCurrentJwt,
+        registerWithEmailPassword,
+        signInWithEmailPassword,
+        resendVerificationEmail,
+        sendPasswordReset,
+        linkGoogleToAccount,
         signInWithLinkedGoogle,
         reloadUser,
         signOut,

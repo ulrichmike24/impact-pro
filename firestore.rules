@@ -403,7 +403,7 @@ service cloud.firestore {
 
     function isValidJobApplication(data) {
       return data.keys().hasAll(['applicationId', 'jobId', 'companyId', 'companyOwnerUid', 'applicantUid', 'profileId', 'applicantName', 'jobTitle', 'companyName', 'coverLetter', 'status', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['applicationId', 'jobId', 'companyId', 'companyOwnerUid', 'applicantUid', 'profileId', 'applicantName', 'jobTitle', 'companyName', 'coverLetter', 'cvUrl', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['applicationId', 'jobId', 'companyId', 'companyOwnerUid', 'applicantUid', 'profileId', 'applicantName', 'jobTitle', 'companyName', 'coverLetter', 'cvUrl', 'status', 'recruiterNotes', 'createdAt', 'updatedAt']) &&
         isValidCompositeId(data.applicationId) &&
         isValidId(data.jobId) &&
         isValidId(data.companyId) &&
@@ -416,6 +416,7 @@ service cloud.firestore {
         isNonEmptyString(data.coverLetter, 10, 4000) &&
         (!('cvUrl' in data) || isOptionalString(data.cvUrl, 500)) &&
         data.status in ['received', 'under_review', 'shortlisted', 'interview', 'accepted', 'rejected', 'withdrawn'] &&
+        (!('recruiterNotes' in data) || isOptionalString(data.recruiterNotes, 2000)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -443,7 +444,7 @@ service cloud.firestore {
         data.keys().hasOnly(['notificationId', 'recipientUid', 'type', 'title', 'message', 'read', 'link', 'createdAt']) &&
         isValidId(data.notificationId) &&
         isValidId(data.recipientUid) &&
-        data.type in ['application_received', 'application_status', 'verification_approved', 'verification_rejected', 'company_invitation', 'collaboration', 'announcement'] &&
+        data.type in ['application_received', 'application_status', 'verification_approved', 'verification_rejected', 'company_invitation', 'collaboration', 'announcement', 'direct_message'] &&
         isNonEmptyString(data.title, 1, 160) &&
         isNonEmptyString(data.message, 1, 600) &&
         data.read is bool &&
@@ -500,6 +501,57 @@ service cloud.firestore {
         isNonEmptyString(data.email, 3, 160) &&
         isNonEmptyString(data.subject, 2, 160) &&
         isNonEmptyString(data.message, 10, 3000) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'conversationId', 'senderUid', 'recipientUid', 'senderName', 'recipientName',
+          'subject', 'inquiryType', 'contextType', 'lastMessagePreview',
+          'lastMessageSenderUid', 'unreadBySender', 'unreadByRecipient', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'conversationId', 'senderUid', 'recipientUid', 'senderName', 'recipientName',
+          'subject', 'inquiryType', 'contextType', 'contextId', 'contextTitle',
+          'lastMessagePreview', 'lastMessageSenderUid', 'unreadBySender',
+          'unreadByRecipient', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidCompositeId(data.conversationId) &&
+        isValidId(data.senderUid) &&
+        isValidId(data.recipientUid) &&
+        isNonEmptyString(data.senderName, 1, 140) &&
+        isNonEmptyString(data.recipientName, 1, 140) &&
+        isNonEmptyString(data.subject, 2, 180) &&
+        data.inquiryType in ['recruitment', 'mission', 'advisory', 'partnership', 'general'] &&
+        data.contextType in ['profile', 'service', 'company', 'application'] &&
+        (!('contextId' in data) || isOptionalString(data.contextId, 160)) &&
+        (!('contextTitle' in data) || isOptionalString(data.contextTitle, 180)) &&
+        isNonEmptyString(data.lastMessagePreview, 1, 300) &&
+        isValidId(data.lastMessageSenderUid) &&
+        data.unreadBySender is int && data.unreadBySender >= 0 && data.unreadBySender <= 10000 &&
+        data.unreadByRecipient is int && data.unreadByRecipient >= 0 && data.unreadByRecipient <= 10000 &&
+        data.status in ['open', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll([
+          'messageId', 'conversationId', 'authorUid', 'authorName',
+          'conversationSenderUid', 'conversationRecipientUid', 'body', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'messageId', 'conversationId', 'authorUid', 'authorName',
+          'conversationSenderUid', 'conversationRecipientUid', 'body', 'createdAt'
+        ]) &&
+        isValidId(data.messageId) &&
+        isValidCompositeId(data.conversationId) &&
+        isValidId(data.authorUid) &&
+        isNonEmptyString(data.authorName, 1, 140) &&
+        isValidId(data.conversationSenderUid) &&
+        isValidId(data.conversationRecipientUid) &&
+        isNonEmptyString(data.body, 1, 4000) &&
         data.createdAt is timestamp;
     }
 
@@ -1027,16 +1079,20 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() || (
-            isNotSuspended() &&
-            !(existing().status in ['accepted', 'rejected', 'withdrawn']) && (
+            isNotSuspended() && (
               // Applicant can withdraw their own active application
-              (existing().applicantUid == request.auth.uid &&
+              (!(existing().status in ['accepted', 'rejected', 'withdrawn']) &&
+                existing().applicantUid == request.auth.uid &&
                 incoming().status == 'withdrawn' &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
-              // Company owner or privileged member can update review status
-              ((existing().companyOwnerUid == request.auth.uid || isCompanyPrivileged(existing().companyId)) &&
-                incoming().status in ['under_review', 'shortlisted', 'interview', 'accepted', 'rejected'] &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              // Company owner or privileged member can update review status (non-terminal) or recruiterNotes
+              ((existing().companyOwnerUid == request.auth.uid || isCompanyPrivileged(existing().companyId)) && (
+                (!(existing().status in ['accepted', 'rejected', 'withdrawn']) &&
+                  incoming().status in ['under_review', 'shortlisted', 'interview', 'accepted', 'rejected'] &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['status', 'recruiterNotes', 'updatedAt'])) ||
+                (incoming().status == existing().status &&
+                  incoming().diff(existing()).affectedKeys().hasOnly(['recruiterNotes', 'updatedAt']))
+              ))
             )
           )
         );
@@ -1161,6 +1217,69 @@ service cloud.firestore {
         incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // Direct Messaging Conversations (Strictly Two-Party Participants or Admin)
+    match /conversations/{conversationId} {
+      allow get: if isValidCompositeId(conversationId) && (
+        (isSignedIn() && (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid)) ||
+        isAdmin()
+      );
+      allow list: if (isSignedIn() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid)) ||
+        isBootstrapAdminEmail();
+      allow create: if isVerifiedUser() && isNotSuspended() && isValidCompositeId(conversationId) && isValidConversation(incoming()) &&
+        incoming().conversationId == conversationId &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().recipientUid != request.auth.uid &&
+        incoming().lastMessageSenderUid == request.auth.uid &&
+        incoming().unreadBySender == 0 &&
+        incoming().unreadByRecipient == 1 &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isNotSuspended() && isValidCompositeId(conversationId) && isValidConversation(incoming()) &&
+        incoming().conversationId == existing().conversationId &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().recipientUid == existing().recipientUid &&
+        incoming().contextType == existing().contextType &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            (existing().senderUid == request.auth.uid || existing().recipientUid == request.auth.uid) && (
+              (existing().senderUid == request.auth.uid &&
+                incoming().unreadBySender == 0 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['unreadBySender', 'updatedAt'])) ||
+              (existing().recipientUid == request.auth.uid &&
+                incoming().unreadByRecipient == 0 &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['unreadByRecipient', 'updatedAt'])) ||
+              (incoming().lastMessageSenderUid == request.auth.uid &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['lastMessagePreview', 'lastMessageSenderUid', 'unreadBySender', 'unreadByRecipient', 'status', 'updatedAt'])) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidCompositeId(conversationId);
+
+      // Subcollection: Immutable Direct Messages (Master Gate + Safe List)
+      match /messages/{messageId} {
+        allow get: if isValidCompositeId(conversationId) && isValidId(messageId) && (
+          (isSignedIn() && (existing().conversationSenderUid == request.auth.uid || existing().conversationRecipientUid == request.auth.uid)) ||
+          isAdmin()
+        );
+        allow list: if (isSignedIn() && (resource.data.conversationSenderUid == request.auth.uid || resource.data.conversationRecipientUid == request.auth.uid)) ||
+          isBootstrapAdminEmail();
+        allow create: if isVerifiedUser() && isNotSuspended() && isValidCompositeId(conversationId) && isValidId(messageId) && isValidDirectMessage(incoming()) &&
+          incoming().messageId == messageId &&
+          incoming().conversationId == conversationId &&
+          incoming().authorUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/conversations/$(conversationId)) &&
+          incoming().conversationSenderUid == getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.senderUid &&
+          incoming().conversationRecipientUid == getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.recipientUid &&
+          (request.auth.uid == incoming().conversationSenderUid || request.auth.uid == incoming().conversationRecipientUid);
+        allow update: if false;
+        allow delete: if isAdmin() && isValidCompositeId(conversationId) && isValidId(messageId);
+      }
     }
   }
 }

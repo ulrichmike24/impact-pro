@@ -163,3 +163,18 @@ export const contactSchema = z.object({
   subject: z.string().trim().min(2).max(160),
   message: z.string().trim().min(10).max(3000),
 });
+
+export const inquirySchema = z.object({
+  subject: z.string().trim().min(2).max(180),
+  inquiryType: z.enum(['recruitment', 'mission', 'advisory', 'partnership', 'general']),
+  message: z.string().trim().min(5).max(4000),
+});
+
+export const directMessageSchema = z.object({
+  body: z.string().trim().min(1).max(4000),
+});
+
+export const recruiterNotesSchema = z.object({
+  recruiterNotes: z.string().trim().max(2000),
+});
+

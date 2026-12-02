@@ -71,11 +71,11 @@ export const AboutPage: React.FC = () => {
 
       <div className="relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900 aspect-16/9 max-h-[420px]">
         <SafeImage
-          src="/src/assets/images/about_global_network_1796130347322.jpg"
+          src="/src/assets/images/hero_network_portal_1796039473912.jpg"
           alt={
             lang === 'fr'
-              ? 'Sommet international réunissant ingénieurs, dirigeants et innovations robotiques'
-              : 'International technology summit bringing together engineers, leaders, and robotics showcases'
+              ? 'Professionnels et dirigeants collaborant dans un espace de travail moderne'
+              : 'Professionals and company leaders collaborating in a modern workspace'
           }
           fallbackText="Impact Connect"
           className="w-full h-full object-cover"
@@ -87,13 +87,13 @@ export const AboutPage: React.FC = () => {
         <div className="absolute bottom-0 inset-x-0 p-5 sm:p-7">
           <p className="text-xs font-medium text-[#FCD34D]">
             {lang === 'fr'
-              ? 'Réseau International · Innovation · Communautés'
-              : 'International Network · Innovation · Communities'}
+              ? 'Réseau International · Talents · Communautés'
+              : 'International Network · Talent · Communities'}
           </p>
           <p className="text-base sm:text-lg font-display font-semibold text-white mt-0.5 max-w-2xl">
             {lang === 'fr'
-              ? 'Relier les talents d’ingénierie, les entrepreneurs et les organisations à fort impact.'
-              : 'Connecting engineering talent, entrepreneurs, and high-impact organizations worldwide.'}
+              ? 'Relier les professionnels qualifiés, les entrepreneurs et les organisations à fort impact.'
+              : 'Connecting qualified professionals, entrepreneurs, and high-impact organizations worldwide.'}
           </p>
         </div>
       </div>

@@ -22,9 +22,12 @@ import {
   Menu,
   X,
   ExternalLink,
+  MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useLanguage } from '../contexts/LanguageContext';
+import { fetchTotalUnreadMessagesCount } from '../services/messaging/messagingService';
+import { fetchMyNotifications } from '../services/jobs/jobService';
 
 export type DashboardSpace = 'professional' | 'entrepreneur' | 'company' | 'admin';
 
@@ -36,6 +39,9 @@ export const DashboardLayout: React.FC<{
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
   useEffect(() => {
     return () => {
       if (activeSpace === 'admin') {
@@ -44,7 +50,33 @@ export const DashboardLayout: React.FC<{
     };
   }, [activeSpace, lockAdminSession]);
 
-  const proItems = [
+  useEffect(() => {
+    if (!firebaseUser || activeSpace === 'admin') return;
+    let active = true;
+    Promise.all([
+      fetchTotalUnreadMessagesCount(firebaseUser.uid).catch(() => 0),
+      fetchMyNotifications(firebaseUser.uid)
+        .then((list) => list.filter((n) => !n.read).length)
+        .catch(() => 0),
+    ]).then(([msgCount, notifCount]) => {
+      if (!active) return;
+      setUnreadMessages(msgCount);
+      setUnreadNotifications(notifCount);
+    });
+    return () => {
+      active = false;
+    };
+  }, [firebaseUser, activeSpace]);
+
+  type NavItem = {
+    to: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    end?: boolean;
+    badge?: number;
+  };
+
+  const proItems: NavItem[] = [
     { to: '/dashboard', label: t.dashboard.overview, icon: LayoutDashboard, end: true },
     { to: '/dashboard/profile', label: t.dashboard.editProfile, icon: User },
     { to: '/dashboard/skills', label: t.dashboard.skills, icon: Award },
@@ -55,22 +87,24 @@ export const DashboardLayout: React.FC<{
     { to: '/dashboard/applications', label: t.dashboard.applications, icon: FileText },
     { to: '/dashboard/saved', label: t.dashboard.savedJobs, icon: Bookmark },
     { to: '/dashboard/analytics', label: t.dashboard.analytics, icon: BarChart3 },
-    { to: '/dashboard/notifications', label: t.dashboard.notifications, icon: Bell },
+    { to: '/dashboard/messages', label: t.dashboard.messages, icon: MessageSquare, badge: unreadMessages },
+    { to: '/dashboard/notifications', label: t.dashboard.notifications, icon: Bell, badge: unreadNotifications },
     { to: '/dashboard/privacy', label: t.dashboard.privacy, icon: Lock },
   ];
 
-  const entrepreneurItems = [
+  const entrepreneurItems: NavItem[] = [
     { to: '/dashboard/entrepreneur', label: t.dashboard.overview, icon: LayoutDashboard, end: true },
     { to: '/dashboard/entrepreneur/profile', label: t.dashboard.businessProfile, icon: User },
     { to: '/dashboard/entrepreneur/services', label: t.dashboard.services, icon: Wrench },
     { to: '/dashboard/entrepreneur/portfolio', label: t.dashboard.portfolio, icon: FolderKanban },
     { to: '/dashboard/entrepreneur/saved', label: t.dashboard.savedProfiles, icon: Bookmark },
     { to: '/dashboard/entrepreneur/analytics', label: t.dashboard.analytics, icon: BarChart3 },
-    { to: '/dashboard/entrepreneur/notifications', label: t.dashboard.notifications, icon: Bell },
+    { to: '/dashboard/entrepreneur/messages', label: t.dashboard.messages, icon: MessageSquare, badge: unreadMessages },
+    { to: '/dashboard/entrepreneur/notifications', label: t.dashboard.notifications, icon: Bell, badge: unreadNotifications },
     { to: '/dashboard/entrepreneur/privacy', label: t.dashboard.privacy, icon: Settings },
   ];
 
-  const companyItems = [
+  const companyItems: NavItem[] = [
     { to: '/dashboard/company', label: t.dashboard.overview, icon: LayoutDashboard, end: true },
     { to: '/dashboard/company/manage', label: t.dashboard.companyProfile, icon: Building2 },
     { to: '/dashboard/company/team', label: t.dashboard.teamMembers, icon: Users },
@@ -78,10 +112,11 @@ export const DashboardLayout: React.FC<{
     { to: '/dashboard/company/jobs', label: t.dashboard.manageJobs, icon: Briefcase },
     { to: '/dashboard/company/applications', label: t.dashboard.companyApps, icon: FileText },
     { to: '/professionals', label: t.dashboard.discoverPros, icon: User },
-    { to: '/dashboard/company/notifications', label: t.dashboard.notifications, icon: Bell },
+    { to: '/dashboard/company/messages', label: t.dashboard.messages, icon: MessageSquare, badge: unreadMessages },
+    { to: '/dashboard/company/notifications', label: t.dashboard.notifications, icon: Bell, badge: unreadNotifications },
   ];
 
-  const adminItems = [
+  const adminItems: NavItem[] = [
     { to: '/admin', label: t.dashboard.overview, icon: Shield, end: true },
     { to: '/admin/users', label: lang === 'fr' ? 'Utilisateurs' : 'Users', icon: Users },
     { to: '/admin/moderation', label: lang === 'fr' ? 'Modération & Offres' : 'Moderation & Jobs', icon: Briefcase },
@@ -90,7 +125,7 @@ export const DashboardLayout: React.FC<{
     { to: '/admin/audit', label: lang === 'fr' ? 'Journal d’audit' : 'Audit Logs', icon: FileText },
   ];
 
-  const navItems =
+  const navItems: NavItem[] =
     activeSpace === 'admin'
       ? adminItems
       : activeSpace === 'company'
@@ -172,7 +207,12 @@ export const DashboardLayout: React.FC<{
                 }
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate flex-1">{item.label}</span>
+                {typeof item.badge === 'number' && item.badge > 0 && (
+                  <span className="px-1.5 py-0.5 text-[11px] font-bold bg-[#2563EB] text-white rounded-md tabular-nums shrink-0">
+                    {item.badge}
+                  </span>
+                )}
               </NavLink>
             );
           })}

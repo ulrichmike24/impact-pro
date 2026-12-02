@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Briefcase, MapPin, Bookmark, Search, CheckCircle2, Upload } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
 import {
   fetchPublishedJobs,
   fetchSavedJobIds,
@@ -18,6 +19,7 @@ import { normalizeSearchText } from '../../services/search/globalSearchService';
 export const JobsDirectoryPage: React.FC = () => {
   const { lang, t } = useLanguage();
   const { firebaseUser, isEmailVerified } = useAuth();
+  const { showToast } = useToast();
   const [searchParams] = useSearchParams();
 
   const [jobs, setJobs] = useState<JobListing[]>([]);
@@ -107,6 +109,16 @@ export const JobsDirectoryPage: React.FC = () => {
     const isSaved = savedIds.includes(jobId);
     const next = await toggleSavedJob(firebaseUser.uid, jobId, isSaved);
     setSavedIds((prev) => (next ? [...prev, jobId] : prev.filter((id) => id !== jobId)));
+    showToast(
+      next
+        ? lang === 'fr'
+          ? 'Offre enregistrée dans vos favoris.'
+          : 'Job saved to your bookmarks.'
+        : lang === 'fr'
+        ? 'Offre retirée des favoris.'
+        : 'Job removed from bookmarks.',
+      'info',
+    );
   };
 
   const handleApply = async (e: React.FormEvent) => {
@@ -155,6 +167,12 @@ export const JobsDirectoryPage: React.FC = () => {
       setApplySuccess(true);
       setCoverLetter('');
       setCvFile(null);
+      showToast(
+        lang === 'fr'
+          ? 'Candidature transmise avec succès.'
+          : 'Application submitted successfully.',
+        'success',
+      );
     } catch (err) {
       if (err instanceof Error && err.message === 'DUPLICATE_APPLICATION') {
         setApplyError(
@@ -186,47 +204,124 @@ export const JobsDirectoryPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="relative">
-          <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+      {/* Filters & Quick Filter Chips */}
+      <div className="space-y-3">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t.directories.search}
+              className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg"
+            />
+          </div>
           <input
             type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t.directories.search}
-            className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg"
+            value={country}
+            onChange={(e) => setCountry(e.target.value)}
+            placeholder={t.directories.country}
+            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
           />
+          <select
+            value={workMode}
+            onChange={(e) => setWorkMode(e.target.value)}
+            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+          >
+            <option value="">{t.directories.workMode}</option>
+            <option value="remote">{t.status.remote}</option>
+            <option value="hybrid">{t.status.hybrid}</option>
+            <option value="onsite">{t.status.onsite}</option>
+          </select>
+          <select
+            value={employmentType}
+            onChange={(e) => setEmploymentType(e.target.value)}
+            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+          >
+            <option value="">{t.directories.employmentType}</option>
+            <option value="full_time">{t.status.full_time}</option>
+            <option value="part_time">{t.status.part_time}</option>
+            <option value="freelance">{t.status.freelance}</option>
+            <option value="contract">{t.status.contract}</option>
+            <option value="internship">{t.status.internship}</option>
+          </select>
         </div>
-        <input
-          type="text"
-          value={country}
-          onChange={(e) => setCountry(e.target.value)}
-          placeholder={t.directories.country}
-          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
-        />
-        <select
-          value={workMode}
-          onChange={(e) => setWorkMode(e.target.value)}
-          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-        >
-          <option value="">{t.directories.workMode}</option>
-          <option value="remote">{t.status.remote}</option>
-          <option value="hybrid">{t.status.hybrid}</option>
-          <option value="onsite">{t.status.onsite}</option>
-        </select>
-        <select
-          value={employmentType}
-          onChange={(e) => setEmploymentType(e.target.value)}
-          className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-        >
-          <option value="">{t.directories.employmentType}</option>
-          <option value="full_time">{t.status.full_time}</option>
-          <option value="part_time">{t.status.part_time}</option>
-          <option value="freelance">{t.status.freelance}</option>
-          <option value="contract">{t.status.contract}</option>
-          <option value="internship">{t.status.internship}</option>
-        </select>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setWorkMode('');
+              setEmploymentType('');
+            }}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              !workMode && !employmentType
+                ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {lang === 'fr' ? 'Toutes les offres' : 'All Jobs'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkMode((prev) => (prev === 'remote' ? '' : 'remote'))}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              workMode === 'remote'
+                ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {t.status.remote}
+          </button>
+          <button
+            type="button"
+            onClick={() => setWorkMode((prev) => (prev === 'hybrid' ? '' : 'hybrid'))}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              workMode === 'hybrid'
+                ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {t.status.hybrid}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEmploymentType((prev) => (prev === 'full_time' ? '' : 'full_time'))}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              employmentType === 'full_time'
+                ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {t.status.full_time}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEmploymentType((prev) => (prev === 'freelance' ? '' : 'freelance'))}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+              employmentType === 'freelance'
+                ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+            }`}
+          >
+            {t.status.freelance}
+          </button>
+          {(search || country || workMode || employmentType) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch('');
+                setCountry('');
+                setWorkMode('');
+                setEmploymentType('');
+              }}
+              className="px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline"
+            >
+              {t.directories.reset}
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (
@@ -238,7 +333,7 @@ export const JobsDirectoryPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Job List */}
-          <div className="lg:col-span-5 space-y-3">
+          <div className="lg:col-span-5 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:pr-1 space-y-3">
             {filtered.map((job) => {
               const active = selectedJob?.jobId === job.jobId;
               return (
@@ -277,8 +372,11 @@ export const JobsDirectoryPage: React.FC = () => {
             })}
           </div>
 
-          {/* Job Detail & Apply */}
-          <div ref={detailRef} className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-6 scroll-mt-20">
+          {/* Job Detail & Apply (Sticky Master-Detail) */}
+          <div
+            ref={detailRef}
+            className="lg:col-span-7 lg:sticky lg:top-20 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-6 scroll-mt-20"
+          >
             {selectedJob && (
               <>
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-100 pb-5">

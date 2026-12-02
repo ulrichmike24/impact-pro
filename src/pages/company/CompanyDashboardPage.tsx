@@ -40,6 +40,7 @@ import type {
   VerificationRequest,
 } from '../../types/domain';
 import { generateId, slugify, formatFirestoreDate, sanitizeExternalUrl } from '../../utils/helpers';
+import { CompanyApplicationsAts } from '../../components/company/CompanyApplicationsAts';
 
 type CompanyFormValues = {
   name: string;
@@ -1127,72 +1128,16 @@ export const CompanyDashboardPage: React.FC<{
       )}
 
       {section === 'applications' && (
-        <div className="space-y-6">
-          <h1 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A]">{t.dashboard.companyApps}</h1>
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200">
-            {applications.length === 0 ? (
-              <div className="p-6 sm:p-8 text-sm text-slate-700">{t.common.noData}</div>
-            ) : (
-              applications.map((app) => {
-                const isFinal = ['accepted', 'rejected', 'withdrawn'].includes(app.status);
-                const safeCv = sanitizeExternalUrl(app.cvUrl);
-                return (
-                  <div key={app.applicationId} className="p-4 sm:p-5 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                      <div>
-                        <div className="text-xs font-semibold text-[#1D4ED8]">
-                          {app.jobTitle} · {app.companyName}
-                        </div>
-                        <div className="font-semibold text-base text-[#0F172A] mt-0.5">
-                          <Link to={`/profile/${app.profileId}`} className="hover:underline">
-                            {app.applicantName}
-                          </Link>
-                        </div>
-                        <div className="text-xs text-slate-700 mt-1">
-                          {t.common.status} : <strong className="text-[#0F172A]">{t.status[app.status]}</strong> ·{' '}
-                          {formatFirestoreDate(app.createdAt, lang)}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {safeCv && (
-                          <a
-                            href={safeCv}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg text-slate-800 hover:bg-slate-50"
-                          >
-                            CV
-                          </a>
-                        )}
-                        {!isFinal && (
-                          <select
-                            value={app.status}
-                            onChange={(e) =>
-                              handleApplicationDecision(app, e.target.value as ApplicationStatus)
-                            }
-                            className="px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white text-[#0F172A]"
-                          >
-                            <option value="received" disabled>
-                              {t.status.received}
-                            </option>
-                            <option value="under_review">{t.status.under_review}</option>
-                            <option value="shortlisted">{t.status.shortlisted}</option>
-                            <option value="interview">{t.status.interview}</option>
-                            <option value="accepted">{t.status.accepted}</option>
-                            <option value="rejected">{t.status.rejected}</option>
-                          </select>
-                        )}
-                      </div>
-                    </div>
-                    <p className="text-sm text-slate-800 bg-[#F8FAFC] p-3.5 rounded-lg border border-slate-200 whitespace-pre-line">
-                      {app.coverLetter}
-                    </p>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
+        <CompanyApplicationsAts
+          applications={applications}
+          jobs={jobs}
+          onStatusChange={handleApplicationDecision}
+          onNotesSaved={(applicationId, notes) => {
+            setApplications((prev) =>
+              prev.map((a) => (a.applicationId === applicationId ? { ...a, recruiterNotes: notes } : a)),
+            );
+          }}
+        />
       )}
     </div>
   );

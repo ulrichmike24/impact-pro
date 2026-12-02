@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Search, CheckCircle2, MapPin, Bookmark, SlidersHorizontal, ChevronDown } from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
 import {
   fetchPublicProfiles,
   fetchSavedProfileIds,
@@ -17,6 +18,7 @@ export const ProfilesDirectoryPage: React.FC<{
 }> = ({ mode }) => {
   const { lang, t } = useLanguage();
   const { firebaseUser, isEmailVerified } = useAuth();
+  const { showToast } = useToast();
   const [searchParams] = useSearchParams();
 
   const [profiles, setProfiles] = useState<PublicProfile[]>([]);
@@ -34,6 +36,7 @@ export const ProfilesDirectoryPage: React.FC<{
   const [education, setEducation] = useState('');
   const [languageFilter, setLanguageFilter] = useState('');
   const [churchOnly, setChurchOnly] = useState(false);
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'views' | 'experience' | 'recent'>('views');
   const [page, setPage] = useState(1);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -125,6 +128,9 @@ export const ProfilesDirectoryPage: React.FC<{
     if (churchOnly) {
       list = list.filter((p) => Boolean(p.isChurchMember));
     }
+    if (verifiedOnly) {
+      list = list.filter((p) => Boolean(p.verified));
+    }
 
     if (sortBy === 'views') {
       list.sort((a, b) => (b.viewsCount ?? 0) - (a.viewsCount ?? 0));
@@ -132,7 +138,20 @@ export const ProfilesDirectoryPage: React.FC<{
       list.sort((a, b) => (b.experienceYears ?? 0) - (a.experienceYears ?? 0));
     }
     return list;
-  }, [profiles, queryText, city, industry, skill, employmentType, minExp, education, languageFilter, churchOnly, sortBy]);
+  }, [
+    profiles,
+    queryText,
+    city,
+    industry,
+    skill,
+    employmentType,
+    minExp,
+    education,
+    languageFilter,
+    churchOnly,
+    verifiedOnly,
+    sortBy,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const paginated = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -143,6 +162,16 @@ export const ProfilesDirectoryPage: React.FC<{
     const isSaved = savedIds.includes(profileId);
     const next = await toggleSavedProfile(firebaseUser.uid, profileId, isSaved);
     setSavedIds((prev) => (next ? [...prev, profileId] : prev.filter((id) => id !== profileId)));
+    showToast(
+      next
+        ? lang === 'fr'
+          ? 'Profil enregistré dans vos favoris.'
+          : 'Profile saved to bookmarks.'
+        : lang === 'fr'
+        ? 'Profil retiré des favoris.'
+        : 'Profile removed from bookmarks.',
+      'info',
+    );
   };
 
   const resetFilters = () => {
@@ -157,6 +186,7 @@ export const ProfilesDirectoryPage: React.FC<{
     setEducation('');
     setLanguageFilter('');
     setChurchOnly(false);
+    setVerifiedOnly(false);
     setPage(1);
   };
 
@@ -398,7 +428,69 @@ export const ProfilesDirectoryPage: React.FC<{
         </aside>
 
         {/* Results */}
-        <div className="lg:col-span-9 space-y-5 sm:space-y-6">
+        <div className="lg:col-span-9 space-y-4 sm:space-y-5">
+          {/* Quick Interactive Filters */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setVerifiedOnly(false);
+                setAvailability('');
+                setChurchOnly(false);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                !verifiedOnly && !availability && !churchOnly
+                  ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {lang === 'fr' ? 'Tous les profils' : 'All Profiles'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVerifiedOnly((prev) => !prev);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                verifiedOnly
+                  ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {lang === 'fr' ? 'Vérifiés uniquement' : 'Verified Only'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAvailability((prev) => (prev === 'immediate' ? '' : 'immediate'));
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                availability === 'immediate'
+                  ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {t.status.immediate}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setChurchOnly((prev) => !prev);
+                setPage(1);
+              }}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors ${
+                churchOnly
+                  ? 'bg-[#142B4A] text-white border-[#142B4A]'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {lang === 'fr' ? 'Membres communauté' : 'Community Members'}
+            </button>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-4 py-3">
             <span className="text-xs font-medium text-slate-700">
               {t.directories.page} {page} / {totalPages}

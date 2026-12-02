@@ -290,25 +290,64 @@ export interface JobApplication {
   coverLetter: string;
   cvUrl?: string;
   status: ApplicationStatus;
+  recruiterNotes?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
 
+export type NotificationType =
+  | 'application_received'
+  | 'application_status'
+  | 'verification_approved'
+  | 'verification_rejected'
+  | 'company_invitation'
+  | 'collaboration'
+  | 'announcement'
+  | 'direct_message';
+
 export interface NotificationItem {
   notificationId: string;
   recipientUid: string;
-  type:
-    | 'application_received'
-    | 'application_status'
-    | 'verification_approved'
-    | 'verification_rejected'
-    | 'company_invitation'
-    | 'collaboration'
-    | 'announcement';
+  type: NotificationType;
   title: string;
   message: string;
   read: boolean;
   link?: string;
+  createdAt?: unknown;
+}
+
+export type InquiryType = 'recruitment' | 'mission' | 'advisory' | 'partnership' | 'general';
+
+export type ConversationContextType = 'profile' | 'service' | 'company' | 'application';
+
+export interface Conversation {
+  conversationId: string;
+  senderUid: string;
+  recipientUid: string;
+  senderName: string;
+  recipientName: string;
+  subject: string;
+  inquiryType: InquiryType;
+  contextType: ConversationContextType;
+  contextId?: string;
+  contextTitle?: string;
+  lastMessagePreview: string;
+  lastMessageSenderUid: string;
+  unreadBySender: number;
+  unreadByRecipient: number;
+  status: 'open' | 'archived';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface DirectMessage {
+  messageId: string;
+  conversationId: string;
+  authorUid: string;
+  authorName: string;
+  conversationSenderUid: string;
+  conversationRecipientUid: string;
+  body: string;
   createdAt?: unknown;
 }
 

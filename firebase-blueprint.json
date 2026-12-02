@@ -327,6 +327,7 @@
         "coverLetter": { "type": "string", "minLength": 10, "maxLength": 4000 },
         "cvUrl": { "type": "string", "maxLength": 500 },
         "status": { "type": "string", "enum": ["received", "under_review", "shortlisted", "interview", "accepted", "rejected", "withdrawn"] },
+        "recruiterNotes": { "type": "string", "maxLength": 2000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -363,7 +364,7 @@
       "properties": {
         "notificationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "type": { "type": "string", "enum": ["application_received", "application_status", "verification_approved", "verification_rejected", "company_invitation", "collaboration", "announcement"] },
+        "type": { "type": "string", "enum": ["application_received", "application_status", "verification_approved", "verification_rejected", "company_invitation", "collaboration", "announcement", "direct_message"] },
         "title": { "type": "string", "minLength": 1, "maxLength": 160 },
         "message": { "type": "string", "minLength": 1, "maxLength": 600 },
         "read": { "type": "boolean" },
@@ -435,6 +436,47 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["messageId", "name", "email", "subject", "message", "createdAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private two-party conversation thread between verified Impact Connect users.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "inquiryType": { "type": "string", "enum": ["recruitment", "mission", "advisory", "partnership", "general"] },
+        "contextType": { "type": "string", "enum": ["profile", "service", "company", "application"] },
+        "contextId": { "type": "string", "maxLength": 160 },
+        "contextTitle": { "type": "string", "maxLength": 180 },
+        "lastMessagePreview": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "lastMessageSenderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unreadBySender": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "unreadByRecipient": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "status": { "type": "string", "enum": ["open", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "senderUid", "recipientUid", "senderName", "recipientName", "subject", "inquiryType", "contextType", "lastMessagePreview", "lastMessageSenderUid", "unreadBySender", "unreadByRecipient", "status", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Immutable message inside a private two-party conversation thread.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "conversationSenderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationRecipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "conversationId", "authorUid", "authorName", "conversationSenderUid", "conversationRecipientUid", "body", "createdAt"]
     }
   },
   "firestore": {
@@ -459,6 +501,8 @@
     "/reports/{reportId}": { "schema": { "$ref": "#/entities/ModerationReport" }, "description": "Moderation reports." },
     "/verificationRequests/{requestId}": { "schema": { "$ref": "#/entities/VerificationRequest" }, "description": "Profile and company verification requests." },
     "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable administrative audit logs." },
-    "/contactMessages/{messageId}": { "schema": { "$ref": "#/entities/ContactMessage" }, "description": "Contact form messages." }
+    "/contactMessages/{messageId}": { "schema": { "$ref": "#/entities/ContactMessage" }, "description": "Contact form messages." },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "Private direct messaging conversations." },
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/DirectMessage" }, "description": "Immutable direct messages inside a conversation." }
   }
 }

@@ -170,11 +170,11 @@ export const HomePage: React.FC = () => {
           <div className="lg:col-span-5 animate-hero-media" style={{ animationDelay: '120ms' }}>
             <div className="group relative h-full min-h-[240px] sm:min-h-[320px] rounded-2xl overflow-hidden border border-white/20 bg-slate-900 shadow-2xl shadow-slate-950/45">
               <SafeImage
-                src="/src/assets/images/hero_robotics_collaboration_1796130346453.jpg"
+                src="/src/assets/images/hero_executive_collaboration_1796046942863.jpg"
                 alt={
                   lang === 'fr'
-                    ? 'Ingénieurs et professionnels collaborant autour d’un bras robotisé dans un studio moderne'
-                    : 'Engineers and professionals collaborating beside a robotic arm in a sunlit modern studio'
+                    ? 'Professionnels et dirigeants collaborant autour d’un projet stratégique'
+                    : 'Professionals and company leaders collaborating on a strategic project'
                 }
                 fallbackText="Impact Connect"
                 loading="eager"
@@ -188,150 +188,17 @@ export const HomePage: React.FC = () => {
                 <div>
                   <p className="text-xs font-medium text-[#FCD34D]">
                     {lang === 'fr'
-                      ? 'Ingénierie · Robotique · Talents Vérifiés'
-                      : 'Engineering · Robotics · Verified Talent'}
+                      ? 'Professionnels · Entrepreneurs · Entreprises'
+                      : 'Professionals · Entrepreneurs · Companies'}
                   </p>
                   <p className="text-sm font-display font-semibold text-white mt-0.5">
                     {lang === 'fr'
-                      ? 'Collaboration humaine et technologies de pointe'
-                      : 'Human expertise paired with next-generation systems'}
+                      ? 'Talents vérifiés et opportunités de carrière'
+                      : 'Verified talent and trusted business opportunities'}
                   </p>
                 </div>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Editorial Innovation & Robotics Showcase (Visible to All Visitors) */}
-      <section className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-4">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 sm:mb-8">
-          <div className="space-y-1.5 max-w-2xl">
-            <p className="text-xs sm:text-sm font-semibold text-[#1D4ED8]">
-              {lang === 'fr'
-                ? 'Architecture & Pôles Technologiques'
-                : 'Technology & Engineering Hubs'}
-            </p>
-            <h2 className="text-xl sm:text-2xl font-display font-bold text-[#142B4A] [text-wrap:balance]">
-              {lang === 'fr'
-                ? 'Relier les spécialistes en robotique, automatisation et leadership d’entreprise'
-                : 'Connecting robotics, automation specialists, and strategic industry leaders'}
-            </h2>
-          </div>
-          <Link
-            to="/professionals"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D4ED8] hover:underline whitespace-nowrap shrink-0"
-          >
-            <span>{lang === 'fr' ? 'Explorer les talents' : 'Explore verified talent'}</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-          <Link
-            to="/portfolios"
-            className="lg:col-span-7 group bg-white border border-slate-200 rounded-xl overflow-hidden hover:border-[#2563EB]/60 transition-colors flex flex-col"
-          >
-            <div className="aspect-16/9 bg-slate-100 overflow-hidden">
-              <SafeImage
-                src="/src/assets/images/showcase_smart_automation_1796130346582.jpg"
-                alt={
-                  lang === 'fr'
-                    ? 'Bras robotisé d’assemblage industriel de précision en salle blanche'
-                    : 'Precision industrial robotic assembly arm inside a modern cleanroom lab'
-                }
-                fallbackText="Smart Automation"
-                className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-              />
-            </div>
-            <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-3">
-              <div className="space-y-1.5">
-                <div className="text-xs text-slate-600 flex items-center gap-2">
-                  <span className="font-mono font-semibold text-[#1D4ED8]">01.</span>
-                  <span>{lang === 'fr' ? 'Robotique & Automatisation' : 'Robotics & Automation'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{lang === 'fr' ? 'Portfolios Industriels' : 'Industrial Portfolios'}</span>
-                </div>
-                <h3 className="font-display font-semibold text-lg text-[#0F172A]">
-                  {lang === 'fr'
-                    ? 'Systèmes robotisés, capteurs optiques et ingénierie de précision'
-                    : 'Robotic systems, optical sensing, and precision manufacturing'}
-                </h3>
-                <p className="text-sm text-slate-700 leading-relaxed">
-                  {lang === 'fr'
-                    ? 'Découvrez des projets concrets menés par des ingénieurs mécaniques, automaticiens et architectes industriels.'
-                    : 'Inspect real-world deployments delivered by mechanical engineers, automation leads, and industrial architects.'}
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#142B4A] group-hover:text-[#1D4ED8]">
-                <span>{lang === 'fr' ? 'Voir les projets' : 'View portfolios'}</span>
-                <ArrowRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-1" />
-              </span>
-            </div>
-          </Link>
-
-          <div className="lg:col-span-5 grid grid-cols-1 gap-5 sm:gap-6">
-            <Link
-              to="/professionals"
-              className="group bg-white border border-slate-200 rounded-xl overflow-hidden hover:border-[#2563EB]/60 transition-colors flex flex-col sm:flex-row lg:flex-col"
-            >
-              <div className="sm:w-2/5 lg:w-full aspect-16/10 bg-slate-100 overflow-hidden shrink-0">
-                <SafeImage
-                  src="/src/assets/images/showcase_ai_engineering_1796130347476.jpg"
-                  alt={
-                    lang === 'fr'
-                      ? 'Ingénieure ajustant un prototype de bras robotique dans un atelier lumineux'
-                      : 'Engineer calibrating a robotic prototype inside a sunlit R&D workshop'
-                  }
-                  fallbackText="Applied R&D"
-                  className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="p-5 space-y-1.5 flex-1 flex flex-col justify-center">
-                <div className="text-xs text-slate-600 flex items-center gap-2">
-                  <span className="font-mono font-semibold text-[#1D4ED8]">02.</span>
-                  <span>{lang === 'fr' ? 'R&D & Prototypage' : 'Applied R&D'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{lang === 'fr' ? 'Experts' : 'Specialists'}</span>
-                </div>
-                <h3 className="font-display font-semibold text-base text-[#0F172A]">
-                  {lang === 'fr'
-                    ? 'Talents en mécatronique, IA embarquée et logiciels critiques'
-                    : 'Mechatronics, embedded AI, and mission-critical software talent'}
-                </h3>
-              </div>
-            </Link>
-
-            <Link
-              to="/companies"
-              className="group bg-white border border-slate-200 rounded-xl overflow-hidden hover:border-[#2563EB]/60 transition-colors flex flex-col sm:flex-row lg:flex-col"
-            >
-              <div className="sm:w-2/5 lg:w-full aspect-16/10 bg-slate-100 overflow-hidden shrink-0">
-                <SafeImage
-                  src="/src/assets/images/hero_executive_collaboration_1796046942863.jpg"
-                  alt={
-                    lang === 'fr'
-                      ? 'Équipe dirigeante et partenaires en réunion stratégique'
-                      : 'Leadership team and partners collaborating on strategic growth'
-                  }
-                  fallbackText="Partner Companies"
-                  className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="p-5 space-y-1.5 flex-1 flex flex-col justify-center">
-                <div className="text-xs text-slate-600 flex items-center gap-2">
-                  <span className="font-mono font-semibold text-[#1D4ED8]">03.</span>
-                  <span>{lang === 'fr' ? 'Entreprises & Alliances' : 'Companies & Alliances'}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{lang === 'fr' ? 'Recrutement' : 'Hiring'}</span>
-                </div>
-                <h3 className="font-display font-semibold text-base text-[#0F172A]">
-                  {lang === 'fr'
-                    ? 'Organisations innovantes et équipes de recrutement vérifiées'
-                    : 'Verified organizations and structured engineering teams'}
-                </h3>
-              </div>
-            </Link>
           </div>
         </div>
       </section>

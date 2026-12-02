@@ -1,8 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { CheckCircle2, MapPin, Globe, Mail, Phone, Flag, ExternalLink } from 'lucide-react';
+import {
+  CheckCircle2,
+  MapPin,
+  Globe,
+  Mail,
+  Phone,
+  Flag,
+  ExternalLink,
+  MessageSquare,
+  Share2,
+  Bookmark,
+  Briefcase,
+} from 'lucide-react';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useToast } from '../../contexts/ToastContext';
 import {
   fetchProfileById,
   fetchProfileSkills,
@@ -11,6 +24,8 @@ import {
   fetchCertifications,
   fetchPublicProjects,
   fetchPublicServices,
+  fetchSavedProfileIds,
+  toggleSavedProfile,
 } from '../../services/profiles/profileService';
 import { submitReport } from '../../services/admin/adminService';
 import type {
@@ -24,11 +39,16 @@ import type {
 } from '../../types/domain';
 import { SafeImage } from '../../components/common/SafeImage';
 import { sanitizeExternalUrl } from '../../utils/helpers';
+import {
+  DirectContactModal,
+  type DirectContactTarget,
+} from '../../components/messaging/DirectContactModal';
 
 export const ProfileDetailPage: React.FC = () => {
   const { profileId } = useParams<{ profileId: string }>();
   const { lang, t } = useLanguage();
   const { firebaseUser, isEmailVerified } = useAuth();
+  const { showToast } = useToast();
 
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [skills, setSkills] = useState<ProfileSkill[]>([]);
@@ -37,11 +57,13 @@ export const ProfileDetailPage: React.FC = () => {
   const [certifications, setCertifications] = useState<CertificationItem[]>([]);
   const [projects, setProjects] = useState<PortfolioProject[]>([]);
   const [services, setServices] = useState<ServiceOffering[]>([]);
+  const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [reportSent, setReportSent] = useState(false);
+  const [contactTarget, setContactTarget] = useState<DirectContactTarget | null>(null);
 
   useEffect(() => {
     if (!profileId) return;
@@ -54,13 +76,16 @@ export const ProfileDetailPage: React.FC = () => {
         setProfile(prof);
         if (prof) {
           const isOwner = firebaseUser?.uid === prof.ownerUid ? firebaseUser.uid : undefined;
-          const [sk, exp, edu, cert, allProj, allSrv] = await Promise.all([
+          const [sk, exp, edu, cert, allProj, allSrv, savedList] = await Promise.all([
             fetchProfileSkills(profileId, isOwner),
             fetchExperiences(profileId, isOwner),
             fetchEducations(profileId, isOwner),
             fetchCertifications(profileId, isOwner),
             fetchPublicProjects(50),
             fetchPublicServices(50),
+            firebaseUser && isEmailVerified
+              ? fetchSavedProfileIds(firebaseUser.uid).catch((): string[] => [])
+              : Promise.resolve([] as string[]),
           ]);
           if (!active) return;
           setSkills(sk);
@@ -69,6 +94,7 @@ export const ProfileDetailPage: React.FC = () => {
           setCertifications(cert);
           setProjects(allProj.filter((p) => p.profileId === profileId || p.ownerUid === prof.ownerUid));
           setServices(allSrv.filter((s) => s.profileId === profileId || s.ownerUid === prof.ownerUid));
+          setSaved(savedList.includes(profileId));
         }
       } finally {
         if (active) setLoading(false);
@@ -78,7 +104,7 @@ export const ProfileDetailPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [profileId, firebaseUser]);
+  }, [profileId, firebaseUser, isEmailVerified]);
 
   const handleReport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,6 +117,32 @@ export const ProfileDetailPage: React.FC = () => {
     });
     setReportSent(true);
     setReportReason('');
+    showToast(lang === 'fr' ? 'Signalement enregistré.' : 'Report submitted.', 'info');
+  };
+
+  const handleToggleSave = async () => {
+    if (!firebaseUser || !isEmailVerified || !profile) return;
+    const next = await toggleSavedProfile(firebaseUser.uid, profile.profileId, saved);
+    setSaved(next);
+    showToast(
+      next
+        ? lang === 'fr'
+          ? 'Profil enregistré dans vos favoris.'
+          : 'Profile saved to bookmarks.'
+        : lang === 'fr'
+        ? 'Profil retiré des favoris.'
+        : 'Profile removed from bookmarks.',
+      'info',
+    );
+  };
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      showToast(t.messaging.linkCopied, 'info');
+    } catch {
+      showToast(window.location.href, 'info');
+    }
   };
 
   if (loading) {
@@ -115,9 +167,11 @@ export const ProfileDetailPage: React.FC = () => {
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-7 sm:py-10 space-y-6 sm:space-y-8">
-      {/* Header Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-6">
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 sm:py-10">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+        <div className="lg:col-span-8 space-y-6 sm:space-y-8 min-w-0">
+          {/* Header Card */}
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 sm:gap-6">
           <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
             <SafeImage
@@ -404,17 +458,145 @@ export const ProfileDetailPage: React.FC = () => {
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {services.map((srv) => (
-              <div key={srv.serviceId} className="p-4 border border-slate-200 rounded-lg space-y-1">
-                <div className="font-semibold text-sm text-[#0F172A]">{srv.title}</div>
-                <p className="text-xs text-slate-700">{srv.description}</p>
-                {srv.pricingModel && (
-                  <div className="text-xs font-semibold text-[#1D4ED8] pt-1">{srv.pricingModel}</div>
-                )}
+              <div key={srv.serviceId} className="p-4 border border-slate-200 rounded-lg space-y-2 flex flex-col justify-between">
+                <div className="space-y-1">
+                  <div className="font-semibold text-sm text-[#0F172A]">{srv.title}</div>
+                  <p className="text-xs text-slate-700">{srv.description}</p>
+                  {srv.pricingModel && (
+                    <div className="text-xs font-semibold text-[#1D4ED8] pt-1">{srv.pricingModel}</div>
+                  )}
+                </div>
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setContactTarget({
+                        recipientUid: profile.ownerUid,
+                        recipientName: profile.displayName,
+                        contextType: 'service',
+                        contextId: srv.serviceId,
+                        contextTitle: srv.title,
+                        defaultInquiryType: 'mission',
+                        defaultSubject: `${lang === 'fr' ? 'Demande de devis' : 'Quote Request'} : ${srv.title}`,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] hover:underline"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    {t.messaging.requestQuoteButton}
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         </section>
       )}
+        </div>
+
+        {/* Sticky Action Summary Sidebar */}
+        <aside className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-5">
+            <div className="space-y-1">
+              <div className="text-xs font-semibold text-[#1D4ED8] uppercase tracking-wide">
+                {lang === 'fr' ? 'Synthèse & Contact' : 'Profile Summary'}
+              </div>
+              <h2 className="font-display font-bold text-lg text-[#142B4A]">
+                {profile.displayName}
+              </h2>
+              <p className="text-xs text-slate-700">{profile.profession || profile.headline}</p>
+            </div>
+
+            <div className="space-y-2.5 text-xs text-slate-700 pt-3 border-t border-slate-100">
+              {profile.availabilityVisibility === 'public' && profile.availability && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">{t.directories.availability}</span>
+                  <span className="font-semibold text-[#142B4A]">{t.status[profile.availability]}</span>
+                </div>
+              )}
+              {profile.preferredEmploymentType && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">{t.directories.employmentType}</span>
+                  <span className="font-semibold text-[#0F172A] inline-flex items-center gap-1">
+                    <Briefcase className="w-3.5 h-3.5 text-slate-500" />
+                    {t.status[profile.preferredEmploymentType]}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">{t.directories.city}</span>
+                <span className="font-medium text-[#0F172A]">
+                  {profile.city}, {profile.country}
+                </span>
+              </div>
+              {typeof profile.experienceYears === 'number' && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">{t.dashboard.experience}</span>
+                  <span className="font-semibold text-[#0F172A] tabular-nums">
+                    {profile.experienceYears} {lang === 'fr' ? 'ans' : 'yrs'}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() =>
+                  setContactTarget({
+                    recipientUid: profile.ownerUid,
+                    recipientName: profile.displayName,
+                    contextType: 'profile',
+                    contextId: profile.profileId,
+                    contextTitle: profile.headline,
+                    defaultInquiryType: 'mission',
+                    defaultSubject: `${lang === 'fr' ? 'Prise de contact' : 'Inquiry'} — ${profile.displayName}`,
+                  })
+                }
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold bg-[#2563EB] hover:bg-[#1d4ed8] text-white rounded-lg transition-colors"
+              >
+                <MessageSquare className="w-4 h-4 shrink-0" />
+                <span>{t.messaging.contactProfileButton}</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                {firebaseUser && isEmailVerified ? (
+                  <button
+                    type="button"
+                    onClick={handleToggleSave}
+                    className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border ${
+                      saved
+                        ? 'border-[#1D4ED8] text-[#1D4ED8] bg-[#2563EB]/10'
+                        : 'border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <Bookmark className="w-3.5 h-3.5" />
+                    {saved ? t.directories.savedItem : t.directories.saveItem}
+                  </button>
+                ) : (
+                  <Link
+                    to="/login"
+                    className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                  >
+                    <Bookmark className="w-3.5 h-3.5" />
+                    {t.directories.saveItem}
+                  </Link>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  {t.messaging.copyLink}
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <DirectContactModal target={contactTarget} onClose={() => setContactTarget(null)} />
     </div>
   );
 };

@@ -7,10 +7,12 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { ToastProvider } from './contexts/ToastContext';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { ProtectedRoute } from './components/common/ProtectedRoute';
 import { PublicLayout } from './layouts/PublicLayout';
 import { DashboardLayout } from './layouts/DashboardLayout';
+import { getPrimaryDashboardPath } from './utils/accountRouting';
 
 // Public Pages
 import { HomePage } from './pages/public/HomePage';
@@ -39,6 +41,21 @@ import { EntrepreneurOverviewPage } from './pages/entrepreneur/EntrepreneurOverv
 import { CompanyDashboardPage } from './pages/company/CompanyDashboardPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import { AdminLoginPage } from './pages/admin/AdminLoginPage';
+import { MessagesInboxPage } from './components/messaging/MessagesInboxPage';
+
+function MessagesSpaceRedirect() {
+  const { firebaseUser, userAccount, isEmailVerified, loading } = useAuth();
+  const location = useLocation();
+  if (loading) return null;
+  if (!firebaseUser) {
+    return <Navigate to="/login" state={{ from: `${location.pathname}${location.search}` }} replace />;
+  }
+  if (!isEmailVerified) {
+    return <Navigate to="/verify-email" replace />;
+  }
+  const basePath = getPrimaryDashboardPath(userAccount?.profileTypes);
+  return <Navigate to={`${basePath}/messages${location.search}`} replace />;
+}
 
 function AdminSessionAutoLock() {
   const location = useLocation();
@@ -61,9 +78,10 @@ export default function App() {
     <ErrorBoundary>
       <LanguageProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <AdminSessionAutoLock />
-            <Routes>
+          <ToastProvider>
+            <BrowserRouter>
+              <AdminSessionAutoLock />
+              <Routes>
               {/* Public Portal & Open Directories */}
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<HomePage />} />
@@ -104,6 +122,7 @@ export default function App() {
                 <Route path="applications" element={<ProApplicationsSavedPage section="applications" />} />
                 <Route path="saved" element={<ProApplicationsSavedPage section="saved" />} />
                 <Route path="analytics" element={<ProApplicationsSavedPage section="analytics" />} />
+                <Route path="messages" element={<MessagesInboxPage />} />
                 <Route path="notifications" element={<ProApplicationsSavedPage section="notifications" />} />
                 <Route path="privacy" element={<ProApplicationsSavedPage section="privacy" />} />
               </Route>
@@ -123,6 +142,7 @@ export default function App() {
                 <Route path="portfolio" element={<ProPortfolioServicesPage mode="portfolio" />} />
                 <Route path="saved" element={<ProApplicationsSavedPage section="saved" />} />
                 <Route path="analytics" element={<ProApplicationsSavedPage section="analytics" />} />
+                <Route path="messages" element={<MessagesInboxPage />} />
                 <Route path="notifications" element={<ProApplicationsSavedPage section="notifications" />} />
                 <Route path="privacy" element={<ProApplicationsSavedPage section="privacy" />} />
               </Route>
@@ -142,6 +162,7 @@ export default function App() {
                 <Route path="jobs" element={<CompanyDashboardPage section="jobs" />} />
                 <Route path="jobs/new" element={<CompanyDashboardPage section="new_job" />} />
                 <Route path="applications" element={<CompanyDashboardPage section="applications" />} />
+                <Route path="messages" element={<MessagesInboxPage />} />
                 <Route path="notifications" element={<ProApplicationsSavedPage section="notifications" />} />
               </Route>
 
@@ -162,9 +183,11 @@ export default function App() {
                 <Route path="audit" element={<AdminDashboardPage section="audit" />} />
               </Route>
 
+              <Route path="/messages" element={<MessagesSpaceRedirect />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </BrowserRouter>
+            </BrowserRouter>
+          </ToastProvider>
         </AuthProvider>
       </LanguageProvider>
     </ErrorBoundary>

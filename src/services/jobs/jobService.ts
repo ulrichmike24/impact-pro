@@ -202,6 +202,21 @@ export async function updateApplicationStatus(
   }
 }
 
+export async function updateApplicationRecruiterNotes(
+  applicationId: string,
+  recruiterNotes: string,
+): Promise<void> {
+  const path = `applications/${applicationId}`;
+  try {
+    await updateDoc(doc(db, 'applications', applicationId), {
+      recruiterNotes: recruiterNotes.trim().slice(0, 2000),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 // Saved Jobs
 export async function fetchSavedJobIds(uid: string): Promise<string[]> {
   try {

@@ -7,8 +7,9 @@
 3. **Privilege Separation**: Administrative privileges (`admins/{uid}`) are never self-assigned by client registration. `ADMIN` and `SUPER_ADMIN` checks require a verified email (`email_verified == true`) matching a trusted `admins/{uid}` document or the bootstrapped Super Admin email.
 4. **Company Membership Master Gate**: Modifying company-owned jobs or reading company applications requires active membership in `companyMembers/{companyId}_{uid}` with an authorized role (`OWNER`, `ADMIN`, `RECRUITER`), or `isAdmin()`.
 5. **Application Confidentiality & Terminal Locking**: `applications/{applicationId}` is readable ONLY by `applicantUid`, an active authorized member of `companyId`, or an Admin. Once an application reaches a terminal status (`accepted`, `rejected`, `withdrawn`), non-admins cannot alter its status.
-6. **Temporal Integrity & Path Hardening**: All document IDs are validated against `^[a-zA-Z0-9_\-]+$` (`<= 128` chars), and `createdAt` / `updatedAt` are bound strictly to `request.time`.
+6. **Temporal Integrity & Path Hardening**: All document IDs are validated against `^[a-zA-Z0-9_\-]+$` (`<= 128` chars, or `<= 260` for composite IDs), and `createdAt` / `updatedAt` are bound strictly to `request.time`.
 7. **Zero Shadow Fields**: Every collection enforces strict `keys().hasAll(...) && keys().hasOnly(...)` on `create` and `affectedKeys().hasOnly(...)` per action on `update`.
+8. **Direct Messaging Confidentiality & Master Gate**: `conversations/{conversationId}` and `conversations/{conversationId}/messages/{messageId}` are readable and writable ONLY by `senderUid` and `recipientUid` (verified users, non-suspended), preventing self-messaging, spoofing of author UIDs, or tampering with existing messages (`update, delete: if false` for non-admins).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must Return PERMISSION_DENIED)
 
